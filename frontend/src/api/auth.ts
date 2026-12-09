@@ -1,4 +1,12 @@
 import request from '@/utils/request'
+import {
+  staticChangePassword,
+  staticGetMe,
+  staticHealthCheck,
+  staticLogin,
+} from '@/data/staticDemo'
+
+const isStaticDemo = import.meta.env.VITE_STATIC_DEMO === 'true'
 
 export interface UserInfo {
   id: number
@@ -26,17 +34,21 @@ export interface LoginResult {
 }
 
 export function loginApi(data: LoginPayload) {
+  if (isStaticDemo) return staticLogin(data)
   return request.post<never, LoginResult>('/admin/auth/login', data)
 }
 
 export function getMeApi() {
+  if (isStaticDemo) return staticGetMe()
   return request.get<never, UserInfo>('/admin/auth/me')
 }
 
 export function changePasswordApi(data: { old_password: string; new_password: string }) {
+  if (isStaticDemo) return staticChangePassword(data)
   return request.put<never, null>('/admin/auth/password', data)
 }
 
 export function healthCheckApi() {
+  if (isStaticDemo) return staticHealthCheck()
   return request.get<never, { status: string; database: string }>('/health')
 }

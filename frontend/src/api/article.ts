@@ -1,4 +1,15 @@
 import request, { PageResult } from '@/utils/request'
+import {
+  staticBatchArticles,
+  staticCreateArticle,
+  staticDeleteArticle,
+  staticGetAdminArticle,
+  staticListArticles,
+  staticPatchArticleStatus,
+  staticUpdateArticle,
+} from '@/data/staticDemo'
+
+const isStaticDemo = import.meta.env.VITE_STATIC_DEMO === 'true'
 
 export type ArticleStatus = 'draft' | 'published' | 'trashed'
 export type BatchArticleAction = 'publish' | 'draft' | 'trash' | 'restore' | 'delete'
@@ -57,31 +68,38 @@ export interface ArticleQuery {
 }
 
 export function listArticlesApi(params: ArticleQuery) {
+  if (isStaticDemo) return staticListArticles(params)
   return request.get<never, PageResult<ArticleListItem>>('/admin/articles', { params })
 }
 
 export function getArticleApi(id: number) {
+  if (isStaticDemo) return staticGetAdminArticle(id)
   return request.get<never, ArticleDetail>(`/admin/articles/${id}`)
 }
 
 export function createArticleApi(data: ArticlePayload) {
+  if (isStaticDemo) return staticCreateArticle(data)
   return request.post<never, ArticleDetail>('/admin/articles', data)
 }
 
 export function updateArticleApi(id: number, data: ArticlePayload) {
+  if (isStaticDemo) return staticUpdateArticle(id, data)
   return request.put<never, ArticleDetail>(`/admin/articles/${id}`, data)
 }
 
 export function patchArticleStatusApi(id: number, status: ArticleStatus) {
+  if (isStaticDemo) return staticPatchArticleStatus(id, status)
   return request.patch<never, { id: number; status: ArticleStatus }>(`/admin/articles/${id}/status`, {
     status,
   })
 }
 
 export function batchArticlesApi(ids: number[], action: BatchArticleAction) {
+  if (isStaticDemo) return staticBatchArticles(ids, action)
   return request.post<never, { affected: number }>('/admin/articles/batch', { ids, action })
 }
 
 export function deleteArticleApi(id: number) {
+  if (isStaticDemo) return staticDeleteArticle(id)
   return request.delete<never, null>(`/admin/articles/${id}`)
 }

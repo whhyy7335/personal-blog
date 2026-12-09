@@ -27,9 +27,9 @@ class Settings(BaseSettings):
     MAX_UPLOAD_MB: int = 5
     STATUS_WEBHOOK_KEY: str = ""
 
-    DEFAULT_ADMIN_USERNAME: str = "admin"
+    DEFAULT_ADMIN_USERNAME: str = "whhyy7335"
     DEFAULT_ADMIN_EMAIL: str = "admin@example.com"
-    DEFAULT_ADMIN_PASSWORD: str = "Admin123456"
+    DEFAULT_ADMIN_PASSWORD: str = "000000"
     DEFAULT_ADMIN_NICKNAME: str = "博主"
 
     model_config = SettingsConfigDict(

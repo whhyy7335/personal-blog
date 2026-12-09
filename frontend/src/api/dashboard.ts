@@ -1,4 +1,7 @@
 import request from '@/utils/request'
+import { staticGetDashboardStats } from '@/data/staticDemo'
+
+const isStaticDemo = import.meta.env.VITE_STATIC_DEMO === 'true'
 
 export interface DashboardStats {
   kpi: {
@@ -30,5 +33,6 @@ export interface DashboardStats {
 }
 
 export function getDashboardStatsApi(days: 7 | 30 = 7) {
+  if (isStaticDemo) return staticGetDashboardStats(days)
   return request.get<never, DashboardStats>('/admin/dashboard/stats', { params: { days } })
 }

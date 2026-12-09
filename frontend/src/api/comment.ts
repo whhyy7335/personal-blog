@@ -1,4 +1,13 @@
 import request, { PageResult } from '@/utils/request'
+import {
+  staticBatchCommentStatus,
+  staticDeleteComment,
+  staticListAdminComments,
+  staticPatchCommentStatus,
+  staticReplyComment,
+} from '@/data/staticDemo'
+
+const isStaticDemo = import.meta.env.VITE_STATIC_DEMO === 'true'
 
 export type CommentStatus = 'pending' | 'approved' | 'rejected' | 'spam'
 
@@ -27,23 +36,28 @@ export interface CommentQuery {
 }
 
 export function listCommentsApi(params: CommentQuery) {
+  if (isStaticDemo) return staticListAdminComments(params)
   return request.get<never, PageResult<CommentItem>>('/admin/comments', { params })
 }
 
 export function patchCommentStatusApi(id: number, status: CommentStatus) {
+  if (isStaticDemo) return staticPatchCommentStatus(id, status)
   return request.patch<never, { id: number; status: CommentStatus }>(`/admin/comments/${id}/status`, {
     status,
   })
 }
 
 export function batchCommentStatusApi(ids: number[], status: CommentStatus) {
+  if (isStaticDemo) return staticBatchCommentStatus(ids, status)
   return request.post<never, { affected: number }>('/admin/comments/batch-status', { ids, status })
 }
 
 export function replyCommentApi(id: number, content: string) {
+  if (isStaticDemo) return staticReplyComment(id, content)
   return request.post<never, CommentItem>(`/admin/comments/${id}/reply`, { content })
 }
 
 export function deleteCommentApi(id: number) {
+  if (isStaticDemo) return staticDeleteComment(id)
   return request.delete<never, null>(`/admin/comments/${id}`)
 }
