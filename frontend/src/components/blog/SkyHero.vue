@@ -3,13 +3,13 @@
     <!-- Illustrated Day & Night Watercolor Scene Layers (cross-faded) -->
     <div class="hero-scene" aria-hidden="true">
       <img
-        src="/art/hero-day.jpg"
+        :src="`${baseUrl}art/hero-day.jpg`"
         alt=""
         class="scene-layer sky-transition"
         :style="{ opacity: dayLayerOpacity, filter: dayWashFilter }"
       />
       <img
-        src="/art/hero-night.jpg"
+        :src="`${baseUrl}art/hero-night.jpg`"
         alt=""
         class="scene-layer sky-transition"
         :style="{ opacity: nightLayerOpacity }"
@@ -92,6 +92,7 @@ import { usePublicSite } from '@/composables/usePublicSite'
 
 const { hour, isManual, phase, phaseLabel, formattedClock } = useDayCycle()
 const { siteInfo } = usePublicSite()
+const baseUrl = import.meta.env.BASE_URL
 
 const githubUrl = computed(
   () => siteInfo.value.social_links.github || 'https://github.com/whhyy7335'
