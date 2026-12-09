@@ -1,0 +1,22 @@
+services:
+  backend:
+    build: ./backend
+    container_name: blog-admin-backend
+    restart: unless-stopped
+    environment:
+      - DATABASE_URL=sqlite:///./data/blog.db
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-please-change-this-secret-key-in-prod}
+      - CORS_ORIGINS=["http://localhost:8080","http://127.0.0.1:8080"]
+      - ENABLE_DOCS=false
+    volumes:
+      - ./backend/data:/app/data
+      - ./backend/uploads:/app/uploads
+
+  frontend:
+    build: ./frontend
+    container_name: blog-admin-frontend
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend

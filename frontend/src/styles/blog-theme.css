@@ -1,0 +1,282 @@
+/* Bookpaper & Rose Ink Editorial Stationery System */
+:root,
+[data-blog-theme='light'] {
+  --paper: #f3ede2;
+  --paper-2: #eae1d2;
+  --card: #fbf8f1;
+  --card-glass: rgba(251, 248, 241, 0.86);
+  --nav-bg: rgba(243, 237, 226, 0.84);
+  --ink: #2a2320;
+  --ink-soft: #645850;
+  --line: rgba(42, 35, 32, 0.12);
+  --line-strong: rgba(42, 35, 32, 0.24);
+  --rose: #a8475a;
+  --rose-deep: #7a2e3a;
+  --rose-soft: #ebd3d1;
+  --rose-tint: rgba(168, 71, 90, 0.1);
+  --pencil: #7e675b;
+
+  --serif: 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  --latin: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+  --hand: 'LXGW WenKai Screen', 'LXGW WenKai', 'Kaiti SC', 'STKaiti', serif;
+  --sans: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+
+  --shadow-paper: 0 1px 2px rgba(60, 40, 25, 0.05), 0 12px 28px -14px rgba(60, 40, 25, 0.18);
+  --shadow-lift: 0 6px 16px rgba(60, 40, 25, 0.08), 0 24px 48px -18px rgba(60, 40, 25, 0.28);
+  --hero-scrim: linear-gradient(
+    90deg,
+    #f3ede2 0%,
+    rgba(243, 237, 226, 0.9) 38%,
+    rgba(243, 237, 226, 0.26) 72%,
+    rgba(243, 237, 226, 0.05) 100%
+  );
+  --hero-scrim-mobile: linear-gradient(
+    180deg,
+    rgba(243, 237, 226, 0.9) 0%,
+    rgba(243, 237, 226, 0.72) 55%,
+    #f3ede2 100%
+  );
+  --hero-fade: linear-gradient(180deg, rgba(243, 237, 226, 0) 0%, #f3ede2 100%);
+  --day-transition: 1.6s;
+}
+
+/* Warm Candlelight Night Reading */
+[data-blog-theme='dark'] {
+  --paper: #181412;
+  --paper-2: #211b18;
+  --card: #261f1c;
+  --card-glass: rgba(38, 31, 28, 0.84);
+  --nav-bg: rgba(24, 20, 18, 0.84);
+  --ink: #efe6d8;
+  --ink-soft: #b2a396;
+  --line: rgba(239, 230, 216, 0.12);
+  --line-strong: rgba(239, 230, 216, 0.24);
+  --rose: #d97a8b;
+  --rose-deep: #f0a3b0;
+  --rose-soft: rgba(217, 122, 139, 0.2);
+  --rose-tint: rgba(217, 122, 139, 0.14);
+  --pencil: #b39b8e;
+
+  --shadow-paper: 0 2px 6px rgba(0, 0, 0, 0.26), 0 18px 36px -16px rgba(0, 0, 0, 0.55);
+  --shadow-lift: 0 8px 18px rgba(0, 0, 0, 0.36), 0 32px 60px -20px rgba(0, 0, 0, 0.68);
+  --hero-scrim: linear-gradient(
+    90deg,
+    #181412 0%,
+    rgba(24, 20, 18, 0.9) 42%,
+    rgba(24, 20, 18, 0.36) 74%,
+    rgba(24, 20, 18, 0.1) 100%
+  );
+  --hero-scrim-mobile: linear-gradient(
+    180deg,
+    rgba(24, 20, 18, 0.9) 0%,
+    rgba(24, 20, 18, 0.74) 55%,
+    #181412 100%
+  );
+  --hero-fade: linear-gradient(180deg, rgba(24, 20, 18, 0) 0%, #181412 100%);
+}
+
+html.day-fast {
+  --day-transition: 0.09s;
+}
+
+.blog-shell {
+  position: relative;
+  min-height: 100vh;
+  background-color: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+  line-height: 1.75;
+  overflow-x: clip;
+  transition: background-color var(--day-transition) ease, color 0.45s ease;
+}
+
+.blog-shell a,
+.blog-shell a * {
+  text-decoration: none !important;
+}
+
+.blog-shell a {
+  color: inherit;
+}
+
+/* Subtle organic bookpaper grain */
+.blog-shell::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 90;
+  opacity: 0.028;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.sky-transition {
+  transition: all var(--day-transition) ease;
+}
+
+/* ── Chapter Header (01 / Featured · 02 / Journal) ── */
+.chap-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.chap-no {
+  font-family: var(--latin);
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--rose);
+  letter-spacing: 0.06em;
+}
+
+.chap-en {
+  font-family: var(--latin);
+  font-style: italic;
+  font-size: 15px;
+  color: var(--pencil);
+  letter-spacing: 0.04em;
+}
+
+.chap-rule {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--line-strong) 0%, transparent 100%);
+}
+
+/* ── Refined Rose Ink Button ── */
+.paint-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 28px;
+  border: 1px solid rgba(255, 245, 235, 0.22);
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--rose) 0%, var(--rose-deep) 100%);
+  color: #fbf3ea !important;
+  text-decoration: none !important;
+  font-family: var(--serif);
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 8px 20px -6px rgba(122, 46, 58, 0.44);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease, filter 0.28s ease;
+}
+
+.paint-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 14px 26px -8px rgba(122, 46, 58, 0.56);
+  filter: brightness(1.06);
+}
+
+.paint-btn:active {
+  transform: translateY(0) scale(0.98);
+}
+
+.paint-btn-sm {
+  height: 36px;
+  padding: 0 18px;
+  font-size: 13px;
+  letter-spacing: 0.1em;
+}
+
+/* ── Pen Link with clean full-width animated underline ── */
+.pen-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 4px;
+  border: none;
+  background: none;
+  text-decoration: none !important;
+  font-family: var(--serif);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--ink);
+  cursor: pointer;
+  transition: color 0.25s ease;
+}
+
+.pen-link::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1.5px;
+  background: var(--rose);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pen-link .pen-arrow {
+  font-family: var(--latin);
+  font-size: 19px;
+  line-height: 1;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pen-link:hover {
+  color: var(--rose-deep);
+}
+
+.pen-link:hover::after {
+  transform: scaleX(1);
+}
+
+.pen-link:hover .pen-arrow {
+  transform: translateX(5px);
+}
+
+/* ── Scroll Reveal Choreography (v-reveal) ── */
+.reveal {
+  opacity: 0;
+  transform: translateY(16px);
+  transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.reveal.is-revealed {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* ── Page Transition (page-paper) ── */
+.page-paper-enter-active,
+.page-paper-leave-active {
+  transition: opacity 0.26s ease, transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.page-paper-enter-from {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.page-paper-leave-to {
+  opacity: 0;
+  transform: translateY(-5px);
+}
+
+@keyframes ink-write {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 -4% 0 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
