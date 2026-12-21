@@ -1,6 +1,6 @@
 import json
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -10,6 +10,7 @@ from app.core.security import utc_now_iso
 from app.models.setting import SiteSetting
 from app.models.user import User
 from app.schemas.setting import BloggerStatus, SiteSettingsPayload, SocialLinks
+from app.services.git_deploy import get_git_deploy_status, sync_and_schedule_deploy
 
 router = APIRouter(prefix="/settings", tags=["Admin Settings"])
 
@@ -87,6 +88,7 @@ def get_settings(
 @router.put("")
 def update_settings(
     payload: SiteSettingsPayload,
+    background_tasks: BackgroundTasks,
     _admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
@@ -123,15 +125,47 @@ def update_settings(
             db.add(SiteSetting(key=key, value=val, description="", updated_at=now))
 
     db.commit()
-    return ok(load_settings_dict(db), message="系统设置保存成功")
+    saved_all = load_settings_dict(db)
+    sync_and_schedule_deploy(db, background_tasks, "更新站点设置")
+    return ok(saved_all, message="系统设置保存成功")
 
 
 @router.put("/status")
 def update_blogger_status(
     payload: BloggerStatus,
+    background_tasks: BackgroundTasks,
     _admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
-    """Quickly update live blogger presence status."""
+    """Quickly update live blogger presence status and trigger GitHub Pages redeploy."""
     saved = save_blogger_status(db, payload)
-    return ok(saved, message="此刻状态已更新")
+    sync_and_schedule_deploy(
+        db,
+        background_tasks,
+        f"更新此刻状态：{saved.get('label') or saved.get('state')}",
+    )
+    return ok(saved, message="此刻状态已更新并触发重新部署")
+
+
+@router.get("/deploy-status")
+def get_deploy_status(
+    _admin: User = Depends(get_current_admin),
+):
+    """Get current local Git -> GitHub Pages auto-deployment status."""
+    return ok(get_git_deploy_status())
+
+
+@router.post("/deploy-github")
+def manual_deploy_github(
+    background_tasks: BackgroundTasks,
+    _admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """Manually export SQLite snapshot to siteData.json and push to GitHub to trigger redeploy."""
+    status = sync_and_schedule_deploy(
+        db,
+        background_tasks,
+        "手动更新站点数据文件并重新部署",
+        force=True,
+    )
+    return ok(status, message="已更新仓库数据文件并触发 GitHub 重新部署")

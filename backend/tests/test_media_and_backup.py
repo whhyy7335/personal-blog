@@ -101,3 +101,54 @@ def test_settings_and_backup_exports(client, admin_headers, tmp_path):
         md_text = zf.read("backup-test.md").decode("utf-8")
         assert 'title: "Backup Test"' in md_text
         assert "Backup body" in md_text
+
+
+def test_status_and_article_publish_trigger_site_data_deploy(client, admin_headers, tmp_path, monkeypatch):
+    import json
+    from app.core.config import settings
+    from app.services import git_deploy
+
+    temp_site_json = tmp_path / "siteData.json"
+    pushed_commits: list[str] = []
+
+    monkeypatch.setattr(settings, "AUTO_GIT_DEPLOY", True)
+    monkeypatch.setattr(git_deploy, "SITE_DATA_PATH", temp_site_json)
+    monkeypatch.setattr(
+        git_deploy,
+        "push_site_data_to_git",
+        lambda msg: pushed_commits.append(msg) or {"state": "success", "last_message": msg},
+    )
+
+    # 1) Updating blogger status writes siteData.json and schedules git push
+    st_res = client.put(
+        "/api/v1/admin/settings/status",
+        headers=admin_headers,
+        json={"state": "music", "label": "听歌写作中", "app_name": "Apple Music", "note": "自动部署测试"},
+    )
+    assert st_res.status_code == 200
+    assert temp_site_json.is_file()
+    snap1 = json.loads(temp_site_json.read_text(encoding="utf-8"))
+    assert snap1["siteInfo"]["blogger_status"]["state"] == "music"
+    assert snap1["siteInfo"]["blogger_status"]["label"] == "听歌写作中"
+    assert any("听歌写作中" in m for m in pushed_commits)
+
+    # 2) Publishing a new article updates siteData.json and schedules git push
+    art_res = client.post(
+        "/api/v1/admin/articles",
+        headers=admin_headers,
+        json={
+            "title": "Git Auto Deploy Post",
+            "slug": "git-auto-deploy-post",
+            "status": "published",
+            "content": "Hello auto redeploy!",
+        },
+    )
+    assert art_res.status_code == 201
+    snap2 = json.loads(temp_site_json.read_text(encoding="utf-8"))
+    assert any(a["slug"] == "git-auto-deploy-post" for a in snap2["articles"])
+    assert any("Git Auto Deploy Post" in m for m in pushed_commits)
+
+    # 3) Deploy status endpoint returns status shape
+    ds_res = client.get("/api/v1/admin/settings/deploy-status", headers=admin_headers)
+    assert ds_res.status_code == 200
+    assert ds_res.json()["data"]["auto_git_deploy"] is True

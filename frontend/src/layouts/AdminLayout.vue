@@ -62,6 +62,14 @@
         </div>
 
         <div class="header-right">
+          <el-button
+            size="small"
+            :type="deployBtnType"
+            plain
+            @click="githubSyncState.dialogVisible = true"
+          >
+            <span>{{ deployBtnLabel }}</span>
+          </el-button>
           <el-button size="small" @click="router.push('/')">访问博客前台</el-button>
           <el-button type="primary" size="small" @click="router.push('/admin/articles/new')">
             <el-icon><EditPen /></el-icon>
@@ -108,6 +116,8 @@
         <el-button type="primary" :loading="pwdSubmitting" @click="submitPassword">确认修改</el-button>
       </template>
     </el-dialog>
+
+    <GitHubDeployDialog />
   </el-container>
 </template>
 
@@ -116,7 +126,9 @@ import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { changePasswordApi } from '@/api/auth'
+import GitHubDeployDialog from '@/components/GitHubDeployDialog.vue'
 import { useAuthStore } from '@/stores/auth'
+import { githubSyncState, isStaticDemoMode } from '@/utils/githubSync'
 
 const route = useRoute()
 const router = useRouter()
@@ -168,6 +180,21 @@ const currentTitle = computed(() => (route.meta?.title as string) || '仪表盘'
 const displayInitial = computed(() => {
   const name = authStore.userInfo?.nickname || authStore.userInfo?.username || 'A'
   return name.slice(0, 1).toUpperCase()
+})
+
+const deployBtnType = computed(() => {
+  if (githubSyncState.status === 'error') return 'danger'
+  if (githubSyncState.status === 'committing' || githubSyncState.status === 'deploying') return 'warning'
+  if (!isStaticDemoMode || githubSyncState.hasToken) return 'success'
+  return 'info'
+})
+
+const deployBtnLabel = computed(() => {
+  if (githubSyncState.status === 'committing') return '🔄 正在提交仓库...'
+  if (githubSyncState.status === 'deploying') return '🚀 Pages 重新部署中...'
+  if (githubSyncState.status === 'error') return '⚠️ GitHub 部署异常'
+  if (isStaticDemoMode && !githubSyncState.hasToken) return '⚙️ 配置 GitHub 部署'
+  return '🟢 GitHub 自动部署'
 })
 
 function handleResize() {

@@ -105,6 +105,14 @@
               导出 Markdown 压缩包 (.zip)
             </el-button>
           </div>
+
+          <div class="backup-card">
+            <h4>GitHub 文件同步与自动重新部署</h4>
+            <p>更改此刻状态或发布文章时，自动更新仓库中的 <code>siteData.json</code> 并触发 GitHub Actions 重新部署整站。</p>
+            <el-button type="warning" @click="githubSyncState.dialogVisible = true">
+              打开 GitHub 部署配置与状态
+            </el-button>
+          </div>
         </div>
       </el-tab-pane>
     </el-tabs>
@@ -124,6 +132,7 @@ import {
   type SiteSettings,
 } from '@/api/mediaAndSetting'
 import MediaPicker from '@/components/MediaPicker.vue'
+import { githubSyncState } from '@/utils/githubSync'
 
 const activeTab = ref('site')
 const loading = ref(false)

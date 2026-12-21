@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Header, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, Query, Request
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -14,6 +14,7 @@ from app.models.comment import Comment
 from app.models.taxonomy import Category, Tag
 from app.schemas.comment import PublicCommentCreate
 from app.schemas.setting import BloggerStatus
+from app.services.git_deploy import sync_and_schedule_deploy
 
 router = APIRouter(tags=["Public Blog"])
 
@@ -33,6 +34,7 @@ def get_public_status(db: Session = Depends(get_db)):
 @router.post("/status/report")
 def report_public_status(
     payload: BloggerStatus,
+    background_tasks: BackgroundTasks,
     x_status_key: str = Header(default=""),
     db: Session = Depends(get_db),
 ):
@@ -40,6 +42,11 @@ def report_public_status(
     if not settings.STATUS_WEBHOOK_KEY or x_status_key != settings.STATUS_WEBHOOK_KEY:
         raise AppError(403, "状态上报密钥未配置或校验失败")
     saved = save_blogger_status(db, payload)
+    sync_and_schedule_deploy(
+        db,
+        background_tasks,
+        f"上报此刻状态：{saved.get('label') or saved.get('state')}",
+    )
     return ok(saved, message="状态上报成功")
 
 

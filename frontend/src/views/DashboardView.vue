@@ -10,7 +10,9 @@
     <div class="page-card status-quick-card">
       <div class="card-header" style="margin-bottom: 10px">
         <h3>此刻状态快捷切换（Sleepy Live）</h3>
-        <span style="font-size: 12px; color: var(--text-secondary)">同步展示在博客前台首页与「关于我」页面</span>
+        <span style="font-size: 12px; color: var(--text-secondary)">
+          点击「更新状态」会自动更新仓库数据文件并触发 GitHub Pages 重新部署
+        </span>
       </div>
       <div class="status-quick-row">
         <el-radio-group v-model="statusForm.state" size="small" @change="onPresetState">
@@ -102,9 +104,11 @@ import {
   type BloggerState,
   type BloggerStatus,
 } from '@/api/mediaAndSetting'
+import { usePublicSite } from '@/composables/usePublicSite'
 import { formatDateTime } from '@/utils/format'
 
 const router = useRouter()
+const { loadSiteInfo } = usePublicSite()
 const loading = ref(false)
 const savingStatus = ref(false)
 const days = ref<7 | 30>(7)
@@ -148,7 +152,8 @@ async function saveStatus() {
   savingStatus.value = true
   try {
     await updateBloggerStatusApi({ ...statusForm })
-    ElMessage.success('此刻状态已同步到前台')
+    await loadSiteInfo(true)
+    ElMessage.success('此刻状态已更新，并已触发 GitHub 重新部署流程')
   } finally {
     savingStatus.value = false
   }

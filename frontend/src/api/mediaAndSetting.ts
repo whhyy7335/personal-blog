@@ -1,5 +1,6 @@
 import request, { downloadBlob, PageResult } from '@/utils/request'
 import {
+  getPortableSiteDataSnapshot,
   staticDeleteMedia,
   staticDownloadDbBackup,
   staticDownloadMarkdownBackup,
@@ -9,6 +10,7 @@ import {
   staticUpdateSettings,
   staticUploadMedia,
 } from '@/data/staticDemo'
+import { githubSyncState, pushSnapshotToGitHub } from '@/utils/githubSync'
 
 const isStaticDemo = import.meta.env.VITE_STATIC_DEMO === 'true'
 
@@ -97,7 +99,52 @@ export function downloadDbBackupApi() {
   return downloadBlob('/admin/backup/database', 'blog_backup.db')
 }
 
+export interface GitDeployStatus {
+  state: 'idle' | 'syncing' | 'success' | 'error'
+  auto_git_deploy: boolean
+  file_path: string
+  last_message: string
+  last_commit: string | null
+  last_synced_at: string | null
+  last_error: string | null
+  repo_url: string
+  actions_url: string
+}
+
 export function downloadMarkdownBackupApi() {
   if (isStaticDemo) return staticDownloadMarkdownBackup()
   return downloadBlob('/admin/backup/markdown', 'blog_markdown_export.zip')
+}
+
+export async function getGitDeployStatusApi(): Promise<GitDeployStatus> {
+  if (isStaticDemo) {
+    const mappedState =
+      githubSyncState.status === 'committing' || githubSyncState.status === 'deploying'
+        ? 'syncing'
+        : githubSyncState.status
+    return {
+      state: mappedState,
+      auto_git_deploy: githubSyncState.hasToken,
+      file_path: 'frontend/src/data/siteData.json',
+      last_message: githubSyncState.message,
+      last_commit: githubSyncState.lastCommitSha || null,
+      last_synced_at: githubSyncState.lastSyncedAt || null,
+      last_error: githubSyncState.lastError || null,
+      repo_url: 'https://github.com/whhyy7335/personal-blog',
+      actions_url: githubSyncState.workflowUrl,
+    }
+  }
+  return request.get<never, GitDeployStatus>('/admin/settings/deploy-status')
+}
+
+export async function triggerGitDeployApi(): Promise<GitDeployStatus> {
+  if (isStaticDemo) {
+    await pushSnapshotToGitHub(
+      getPortableSiteDataSnapshot(),
+      'chore(content): 手动更新站点数据文件并重新部署',
+      { promptIfMissingToken: true }
+    )
+    return getGitDeployStatusApi()
+  }
+  return request.post<never, GitDeployStatus>('/admin/settings/deploy-github')
 }

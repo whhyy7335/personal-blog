@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -15,6 +15,7 @@ from app.schemas.comment import (
     CommentReplyCreate,
     CommentStatusPatch,
 )
+from app.services.git_deploy import sync_and_schedule_deploy
 
 router = APIRouter(prefix="/comments", tags=["Admin Comments"])
 
@@ -76,6 +77,7 @@ def list_comments(
 def update_comment_status(
     comment_id: int,
     payload: CommentStatusPatch,
+    background_tasks: BackgroundTasks,
     _admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
@@ -85,12 +87,14 @@ def update_comment_status(
         raise AppError(404, "评论不存在")
     comment.status = payload.status
     db.commit()
+    sync_and_schedule_deploy(db, background_tasks, f"审核评论 #{comment.id} ({comment.status})")
     return ok({"id": comment.id, "status": comment.status}, message="评论状态已更新")
 
 
 @router.post("/batch-status")
 def batch_update_comment_status(
     payload: CommentBatchStatus,
+    background_tasks: BackgroundTasks,
     _admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
@@ -101,6 +105,7 @@ def batch_update_comment_status(
     for c in comments:
         c.status = payload.status
     db.commit()
+    sync_and_schedule_deploy(db, background_tasks, f"批量审核评论 ({payload.status})")
     return ok({"affected": len(comments)}, message="批量审核成功")
 
 
@@ -108,6 +113,7 @@ def batch_update_comment_status(
 def reply_comment(
     comment_id: int,
     payload: CommentReplyCreate,
+    background_tasks: BackgroundTasks,
     current_admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
@@ -133,12 +139,14 @@ def reply_comment(
     created = db.scalar(
         select(Comment).options(selectinload(Comment.article)).where(Comment.id == reply.id)
     )
+    sync_and_schedule_deploy(db, background_tasks, f"回复评论 #{comment_id}")
     return ok(_serialize_comment(created), message="回复成功")
 
 
 @router.delete("/{comment_id}")
 def delete_comment(
     comment_id: int,
+    background_tasks: BackgroundTasks,
     _admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
@@ -148,4 +156,5 @@ def delete_comment(
         raise AppError(404, "评论不存在")
     db.delete(comment)
     db.commit()
+    sync_and_schedule_deploy(db, background_tasks, f"删除评论 #{comment_id}")
     return ok(message="评论已删除")

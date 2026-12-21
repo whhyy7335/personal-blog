@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
@@ -10,6 +10,7 @@ from app.models.article import Article
 from app.models.taxonomy import Category
 from app.models.user import User
 from app.schemas.taxonomy import CategoryCreate, CategoryOut, CategoryUpdate
+from app.services.git_deploy import sync_and_schedule_deploy
 
 router = APIRouter(prefix="/categories", tags=["Admin Categories"])
 
@@ -42,6 +43,7 @@ def list_categories(
 @router.post("", status_code=201)
 def create_category(
     payload: CategoryCreate,
+    background_tasks: BackgroundTasks,
     _admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
@@ -65,6 +67,7 @@ def create_category(
     db.refresh(cat)
     item = CategoryOut.model_validate(cat).model_dump()
     item["article_count"] = 0
+    sync_and_schedule_deploy(db, background_tasks, f"新增分类「{cat.name}」")
     return ok(item, message="分类创建成功")
 
 
@@ -72,6 +75,7 @@ def create_category(
 def update_category(
     category_id: int,
     payload: CategoryUpdate,
+    background_tasks: BackgroundTasks,
     _admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
@@ -101,12 +105,14 @@ def update_category(
     counts = _category_counts(db)
     item = CategoryOut.model_validate(cat).model_dump()
     item["article_count"] = counts.get(cat.id, 0)
+    sync_and_schedule_deploy(db, background_tasks, f"更新分类「{cat.name}」")
     return ok(item, message="分类更新成功")
 
 
 @router.delete("/{category_id}")
 def delete_category(
     category_id: int,
+    background_tasks: BackgroundTasks,
     reassign_to_default: bool = Query(default=False, description="是否将关联文章迁移至未分类"),
     _admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
@@ -151,4 +157,5 @@ def delete_category(
 
     db.delete(cat)
     db.commit()
+    sync_and_schedule_deploy(db, background_tasks, "删除分类")
     return ok(message="分类删除成功")

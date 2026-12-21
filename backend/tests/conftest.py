@@ -28,6 +28,7 @@ def test_env(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "DATABASE_URL", f"sqlite:///{db_file.as_posix()}")
     monkeypatch.setattr(settings, "UPLOAD_DIR", str(upload_dir))
     monkeypatch.setattr(settings, "MAX_UPLOAD_MB", 1)
+    monkeypatch.setattr(settings, "AUTO_GIT_DEPLOY", False)
 
     login_rate_limiter._failures.clear()
     login_rate_limiter._locked_until.clear()

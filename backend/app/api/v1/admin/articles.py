@@ -1,5 +1,5 @@
 import re
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -21,6 +21,7 @@ from app.schemas.article import (
     ArticleTagBrief,
     ArticleUpdate,
 )
+from app.services.git_deploy import sync_and_schedule_deploy
 
 router = APIRouter(prefix="/articles", tags=["Admin Articles"])
 
@@ -154,6 +155,7 @@ def list_articles(
 @router.post("", status_code=201)
 def create_article(
     payload: ArticleCreate,
+    background_tasks: BackgroundTasks,
     current_admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
@@ -193,6 +195,8 @@ def create_article(
         .options(selectinload(Article.category), selectinload(Article.tags))
         .where(Article.id == article.id)
     )
+    if payload.status == "published":
+        sync_and_schedule_deploy(db, background_tasks, f"发布文章《{article.title}》")
     return ok(_serialize_article(created, 0, include_content=True), message="文章创建成功")
 
 
@@ -218,6 +222,7 @@ def get_article(
 def update_article(
     article_id: int,
     payload: ArticleUpdate,
+    background_tasks: BackgroundTasks,
     _admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
@@ -237,6 +242,7 @@ def update_article(
 
     tags = _validate_category_and_tags(db, payload.category_id, payload.tag_ids)
     now = utc_now_iso()
+    was_published = article.status == "published"
 
     article.category_id = payload.category_id
     article.title = payload.title
@@ -263,6 +269,8 @@ def update_article(
         .where(Article.id == article_id)
     )
     counts = _comment_counts(db, [article_id])
+    if was_published or payload.status == "published":
+        sync_and_schedule_deploy(db, background_tasks, f"更新文章《{article.title}》")
     return ok(_serialize_article(updated, counts.get(article_id, 0), include_content=True), message="文章保存成功")
 
 
@@ -288,6 +296,7 @@ def _apply_status_transition(article: Article, target_status: str, now: str) -> 
 def patch_article_status(
     article_id: int,
     payload: ArticleStatusPatch,
+    background_tasks: BackgroundTasks,
     _admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
@@ -296,14 +305,22 @@ def patch_article_status(
     if not article:
         raise AppError(404, "文章不存在")
 
+    prev_status = article.status
     _apply_status_transition(article, payload.status, utc_now_iso())
     db.commit()
+    if prev_status == "published" or article.status == "published":
+        sync_and_schedule_deploy(
+            db,
+            background_tasks,
+            f"变更文章《{article.title}》状态为 {article.status}",
+        )
     return ok({"id": article.id, "status": article.status}, message="文章状态更新成功")
 
 
 @router.post("/batch")
 def batch_articles(
     payload: ArticleBatchRequest,
+    background_tasks: BackgroundTasks,
     _admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
@@ -331,6 +348,7 @@ def batch_articles(
             _apply_status_transition(art, target_status, now)
 
     db.commit()
+    sync_and_schedule_deploy(db, background_tasks, f"批量操作文章 ({payload.action})")
     return ok({"affected": len(articles)}, message="批量操作成功")
 
 

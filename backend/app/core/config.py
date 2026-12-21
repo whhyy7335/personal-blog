@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     UPLOAD_DIR: str = "uploads"
     MAX_UPLOAD_MB: int = 5
     STATUS_WEBHOOK_KEY: str = ""
+    AUTO_GIT_DEPLOY: bool = True
 
     DEFAULT_ADMIN_USERNAME: str = "whhyy7335"
     DEFAULT_ADMIN_EMAIL: str = "admin@example.com"

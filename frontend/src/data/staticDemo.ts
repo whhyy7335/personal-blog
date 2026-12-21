@@ -19,14 +19,16 @@ import type {
   PublicTag,
 } from '@/api/publicBlog'
 import type { CategoryForm, CategoryItem, TagForm, TagItem } from '@/api/taxonomy'
+import bundledSiteData from '@/data/siteData.json'
+import { getGitHubSyncConfig, pushSnapshotToGitHub } from '@/utils/githubSync'
 import type { PageResult } from '@/utils/request'
 
 const baseUrl = import.meta.env.BASE_URL
-const STATE_KEY = 'personal_blog_static_demo_state_v2'
+const CONTENT_CACHE_KEY = 'personal_blog_site_data_cache_v1'
+const AUTH_STATE_KEY = 'personal_blog_admin_auth_v1'
 
-interface StaticDemoState {
-  adminPassword: string
-  user: UserInfo
+export interface SiteDataSnapshot {
+  generated_at: string
   siteInfo: SiteSettings
   categories: Omit<CategoryItem, 'article_count'>[]
   tags: Omit<TagItem, 'article_count'>[]
@@ -36,20 +38,84 @@ interface StaticDemoState {
   nextId: number
 }
 
+interface AdminAuthState {
+  adminPassword: string
+  user: UserInfo
+}
+
 function nowIso(): string {
   return new Date().toISOString()
 }
 
-function createInitialState(): StaticDemoState {
-  const status: BloggerStatus = {
-    state: 'coding',
-    label: '正在写代码',
-    app_name: 'VS Code',
-    note: '今天也在认真记录生活与技术，GitHub Pages 静态演示模式已开启。',
-    updated_at: '2026-12-09T10:00:00Z',
+function resolveAssetUrl(url: string | null | undefined): string {
+  if (!url) return ''
+  const trimmed = url.trim()
+  if (
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('data:') ||
+    trimmed.startsWith('blob:')
+  ) {
+    return trimmed
   }
+  if (trimmed.startsWith(baseUrl)) {
+    return trimmed
+  }
+  const clean = trimmed.replace(/^\/personal-blog\//, '').replace(/^\/+/, '')
+  return `${baseUrl}${clean}`
+}
 
-  return {
+function toPortableAssetUrl(url: string | null | undefined): string {
+  if (!url) return ''
+  const trimmed = url.trim()
+  if (
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('data:') ||
+    trimmed.startsWith('blob:')
+  ) {
+    return trimmed
+  }
+  if (baseUrl !== '/' && trimmed.startsWith(baseUrl)) {
+    return trimmed.slice(baseUrl.length)
+  }
+  return trimmed.replace(/^\/personal-blog\//, '').replace(/^\/+/, '')
+}
+
+function normalizeRuntimeSnapshot(raw: SiteDataSnapshot): SiteDataSnapshot {
+  const copy = structuredClone(raw)
+  copy.siteInfo.site_logo = resolveAssetUrl(copy.siteInfo.site_logo)
+  copy.siteInfo.site_favicon = resolveAssetUrl(copy.siteInfo.site_favicon)
+  copy.siteInfo.blogger_avatar = resolveAssetUrl(copy.siteInfo.blogger_avatar)
+  for (const art of copy.articles) {
+    art.cover_image = art.cover_image ? resolveAssetUrl(art.cover_image) : ''
+  }
+  for (const m of copy.media) {
+    m.url = resolveAssetUrl(m.url)
+  }
+  return copy
+}
+
+export function buildPortableSnapshot(state: SiteDataSnapshot): SiteDataSnapshot {
+  const snap = structuredClone(state)
+  snap.siteInfo.site_logo = toPortableAssetUrl(snap.siteInfo.site_logo)
+  snap.siteInfo.site_favicon = toPortableAssetUrl(snap.siteInfo.site_favicon)
+  snap.siteInfo.blogger_avatar = toPortableAssetUrl(snap.siteInfo.blogger_avatar)
+  for (const art of snap.articles) {
+    art.cover_image = art.cover_image ? toPortableAssetUrl(art.cover_image) : ''
+  }
+  for (const cmt of snap.comments) {
+    cmt.author_email = ''
+    cmt.ip_address = null
+  }
+  for (const m of snap.media) {
+    m.url = toPortableAssetUrl(m.url)
+  }
+  return snap
+}
+
+function loadAuthState(): AdminAuthState {
+  const fallback: AdminAuthState = {
     adminPassword: '000000',
     user: {
       id: 1,
@@ -57,280 +123,78 @@ function createInitialState(): StaticDemoState {
       email: 'admin@example.com',
       nickname: 'whhyy7335',
       avatar: null,
-      bio: '折腾全栈小工具与排版美学的写作者。',
+      bio: '热爱技术、记录成长的独立开发者。',
       role: 'admin',
       is_active: 1,
       last_login_at: '2026-12-09T10:00:00Z',
       created_at: '2026-12-01T08:00:00Z',
     },
-    siteInfo: {
-      site_title: '我的个人博客',
-      site_subtitle: '记录技术思考与生活点滴',
-      site_description:
-        '一间向阳的线上书房：写下 Vue 3、FastAPI、SQLite 实践笔记，也收存日常里的微光。',
-      site_logo: '',
-      site_favicon: '',
-      footer_copyright: '© 2026 Personal Blog · Static Demo on GitHub Pages',
-      icp_number: '',
-      blogger_nickname: 'whhyy7335',
-      blogger_avatar: '',
-      blogger_bio: '折腾全栈小工具与排版美学的写作者，把代码工程和日常随笔放在同一张书桌上。',
-      social_links: {
-        github: 'https://github.com/whhyy7335',
-        email: '',
-        twitter: 'https://x.com/whhyy709',
-        reddit: 'https://www.reddit.com/user/Novel_Review2687/',
-        website: 'https://whhyy7335.github.io/personal-blog/',
-      },
-      blogger_status: status,
-      comment_enabled: true,
-      comment_need_audit: false,
-      posts_per_page: 10,
-    },
-    categories: [
-      {
-        id: 1,
-        name: '数字书房',
-        slug: 'digital-study',
-        description: '关于网站设计、排版与个人主页的建造笔记。',
-        sort_order: 1,
-        created_at: '2026-12-01T08:00:00Z',
-        updated_at: '2026-12-01T08:00:00Z',
-      },
-      {
-        id: 2,
-        name: '工程手记',
-        slug: 'engineering',
-        description: 'Vue 3、FastAPI 与 SQLite 实战经验整理。',
-        sort_order: 2,
-        created_at: '2026-12-01T08:00:00Z',
-        updated_at: '2026-12-01T08:00:00Z',
-      },
-      {
-        id: 3,
-        name: '日常随笔',
-        slug: 'daily-notes',
-        description: '十二月窗边的阳光、咖啡与读书片段。',
-        sort_order: 3,
-        created_at: '2026-12-01T08:00:00Z',
-        updated_at: '2026-12-01T08:00:00Z',
-      },
-    ],
-    tags: [
-      { id: 1, name: 'Vue 3', slug: 'vue3', color: '#9c4353', created_at: '2026-12-01T08:00:00Z' },
-      { id: 2, name: 'FastAPI', slug: 'fastapi', color: '#4f7a65', created_at: '2026-12-01T08:00:00Z' },
-      { id: 3, name: 'SQLite', slug: 'sqlite', color: '#5c6b8a', created_at: '2026-12-01T08:00:00Z' },
-      { id: 4, name: '设计笔记', slug: 'design', color: '#b57c4a', created_at: '2026-12-01T08:00:00Z' },
-      { id: 5, name: '生活切片', slug: 'life', color: '#8a6277', created_at: '2026-12-01T08:00:00Z' },
-    ],
-    articles: [
-      {
-        id: 1,
-        title: '你好，一间会随天光变化的数字书房',
-        slug: 'hello-living-digital-room',
-        summary:
-          '用书纸色、玫瑰墨红与昼夜水彩画布，给个人博客留出一张安静的书桌：清晨透明、午后晴朗、入夜点起台灯。',
-        cover_image: `${baseUrl}art/cover-journal.jpg`,
-        status: 'published',
-        is_pinned: true,
-        is_featured: true,
-        allow_comment: true,
-        view_count: 328,
-        comment_count: 2,
-        category_id: 1,
-        category: { id: 1, name: '数字书房', slug: 'digital-study' },
-        tag_ids: [1, 4],
-        tags: [
-          { id: 1, name: 'Vue 3', slug: 'vue3', color: '#9c4353' },
-          { id: 4, name: '设计笔记', slug: 'design', color: '#b57c4a' },
-        ],
-        published_at: '2026-12-08T09:30:00Z',
-        deleted_at: null,
-        created_at: '2026-12-08T09:30:00Z',
-        updated_at: '2026-12-09T02:00:00Z',
-        author_id: 1,
-        content: `## 为什么要给博客做昼夜光影？
-
-大多数技术博客像一张白底黑字的说明书，读完就关掉。我想做一间更像真实书房的角落：**早晨打开有薄雾与天光，夜里推门看到桌面暖灯**。
-
-### 设计上的三个小约定
-
-1. **书纸底色与玫瑰墨红**：告别刺眼的纯白与高饱和霓虹，让长文阅读更舒缓。
-2. **时间机器（Time Machine）**：即使在午后访问，也可以点一下页面右下角或顶栏的时间切片，预览 \`07:30\`、\`14:00\`、\`18:30\` 与 \`23:00\` 的书桌光线。
-3. **Sleepy 在线状态卡**：同步显示博主此刻是在写代码、听歌，还是已经去休息。
-
-> 页面是静态部署在 GitHub Pages 的演示版本；管理后台与评论修改会保存在当前浏览器的 \`localStorage\` 中。
-
-\`\`\`ts
-// 根据当前小时计算昼夜水彩图层透明度
-const nightOpacity = hour >= 19 || hour < 6 ? 0.92 : 0.08
-\`\`\`
-
-欢迎在下方留言板贴一张短笺。`,
-      },
-      {
-        id: 2,
-        title: 'FastAPI + SQLite WAL 模式在 Windows 下的轻量实践',
-        slug: 'sqlite-wal-windows-notes',
-        summary:
-          '个人博客不需要沉重的多节点集群：开启 WAL 日志、配合异步会话与定期 ZIP/DB 备份，就能跑得稳稳当当。',
-        cover_image: '',
-        status: 'published',
-        is_pinned: false,
-        is_featured: false,
-        allow_comment: true,
-        view_count: 214,
-        comment_count: 0,
-        category_id: 2,
-        category: { id: 2, name: '工程手记', slug: 'engineering' },
-        tag_ids: [2, 3],
-        tags: [
-          { id: 2, name: 'FastAPI', slug: 'fastapi', color: '#4f7a65' },
-          { id: 3, name: 'SQLite', slug: 'sqlite', color: '#5c6b8a' },
-        ],
-        published_at: '2026-12-05T14:20:00Z',
-        deleted_at: null,
-        created_at: '2026-12-05T14:20:00Z',
-        updated_at: '2026-12-06T11:10:00Z',
-        author_id: 1,
-        content: `## 单文件数据库刚刚好
-
-这套博客系统的后端选了 **FastAPI + SQLAlchemy + SQLite**，原因很简单：备份只是一份 \`blog.db\` 文件，迁移成本几乎为零。
-
-### 关键配置清单
-
-- 开启 \`PRAGMA journal_mode=WAL;\` 与 \`PRAGMA busy_timeout=5000;\`，并发读写评论与浏览量统计时不易锁表。
-- 管理后台内置一键下载 \`.db\` 原始库与 Markdown 文章归档 ZIP。
-- 通过 Pydantic v2 严格区分公开接口响应与管理员鉴权响应。`,
-      },
-      {
-        id: 3,
-        title: '十二月晴朗书桌：把零散灵感收进归档页',
-        slug: 'december-sunny-desk',
-        summary: '整理年度书签、挑出值得保留的小项目，把写了一半的草稿慢慢补全成能拿得出手的作品。',
-        cover_image: '',
-        status: 'published',
-        is_pinned: false,
-        is_featured: false,
-        allow_comment: true,
-        view_count: 169,
-        comment_count: 0,
-        category_id: 3,
-        category: { id: 3, name: '日常随笔', slug: 'daily-notes' },
-        tag_ids: [4, 5],
-        tags: [
-          { id: 4, name: '设计笔记', slug: 'design', color: '#b57c4a' },
-          { id: 5, name: '生活切片', slug: 'life', color: '#8a6277' },
-        ],
-        published_at: '2026-12-01T16:45:00Z',
-        deleted_at: null,
-        created_at: '2026-12-01T16:45:00Z',
-        updated_at: '2026-12-02T08:15:00Z',
-        author_id: 1,
-        content: `## 冬日午后的日光角度
-
-十二月的太阳落得早，下午两点多斜斜穿过窗框，把笔记本边缘晒出一条暖橘色的光带。
-
-### 本月想完成的小事
-
-- 把博客前端的动效和滚动画布调顺手。
-- 在 GitHub、X 和 Reddit 上持续分享做出来的有趣小工具。
-- 读完案头搁了半年的两本技术与排版小书。
-
-如果你也是从 GitHub 主页逛过来的朋友，祝你今天码字顺利。`,
-      },
-    ],
-    comments: [
-      {
-        id: 101,
-        article_id: 1,
-        article_title: '你好，一间会随天光变化的数字书房',
-        article_slug: 'hello-living-digital-room',
-        parent_id: null,
-        author_name: '路过的旅人',
-        author_email: 'traveler@example.com',
-        author_url: 'https://github.com/whhyy7335',
-        content: '昼夜切换水彩画布的质感太舒服了，23:00 的台灯氛围很有书房感！',
-        ip_address: '127.0.0.1',
-        status: 'approved',
-        is_admin: false,
-        created_at: '2026-12-08T13:15:00Z',
-      },
-      {
-        id: 102,
-        article_id: 1,
-        article_title: '你好，一间会随天光变化的数字书房',
-        article_slug: 'hello-living-digital-room',
-        parent_id: 101,
-        author_name: 'whhyy7335',
-        author_email: 'admin@example.com',
-        author_url: 'https://github.com/whhyy7335',
-        content: '谢谢喜欢！GitHub Pages 里也保留了时间机器与后台管理体验，欢迎随便点点看。',
-        ip_address: '127.0.0.1',
-        status: 'approved',
-        is_admin: true,
-        created_at: '2026-12-08T14:02:00Z',
-      },
-    ],
-    media: [
-      {
-        id: 1,
-        uploader_id: 1,
-        original_name: 'cover-journal.jpg',
-        filename: 'cover-journal.jpg',
-        file_path: 'art/cover-journal.jpg',
-        url: `${baseUrl}art/cover-journal.jpg`,
-        mime_type: 'image/jpeg',
-        size: 184320,
-        created_at: '2026-12-08T09:00:00Z',
-      },
-      {
-        id: 2,
-        uploader_id: 1,
-        original_name: 'hero-day.jpg',
-        filename: 'hero-day.jpg',
-        file_path: 'art/hero-day.jpg',
-        url: `${baseUrl}art/hero-day.jpg`,
-        mime_type: 'image/jpeg',
-        size: 652234,
-        created_at: '2026-12-08T09:00:00Z',
-      },
-      {
-        id: 3,
-        uploader_id: 1,
-        original_name: 'hero-night.jpg',
-        filename: 'hero-night.jpg',
-        file_path: 'art/hero-night.jpg',
-        url: `${baseUrl}art/hero-night.jpg`,
-        mime_type: 'image/jpeg',
-        size: 618420,
-        created_at: '2026-12-08T09:00:00Z',
-      },
-    ],
-    nextId: 1000,
   }
-}
-
-function loadState(): StaticDemoState {
   try {
-    const raw = localStorage.getItem(STATE_KEY)
+    const raw = localStorage.getItem(AUTH_STATE_KEY)
     if (raw) {
-      return JSON.parse(raw) as StaticDemoState
+      return JSON.parse(raw) as AdminAuthState
     }
   } catch {
     // ignore storage read error
   }
-  const initial = createInitialState()
-  saveState(initial)
-  return initial
+  return fallback
 }
 
-function saveState(state: StaticDemoState) {
+function saveAuthState(auth: AdminAuthState) {
   try {
-    localStorage.setItem(STATE_KEY, JSON.stringify(state))
+    localStorage.setItem(AUTH_STATE_KEY, JSON.stringify(auth))
   } catch {
     // ignore storage quota error
   }
+}
+
+function getBundledSnapshot(): SiteDataSnapshot {
+  return bundledSiteData as unknown as SiteDataSnapshot
+}
+
+function loadContentState(): SiteDataSnapshot {
+  const bundled = getBundledSnapshot()
+  try {
+    const raw = localStorage.getItem(CONTENT_CACHE_KEY)
+    if (raw) {
+      const cached = JSON.parse(raw) as SiteDataSnapshot
+      if (cached?.generated_at && cached.generated_at > bundled.generated_at) {
+        return normalizeRuntimeSnapshot(cached)
+      }
+    }
+  } catch {
+    // ignore storage read error
+  }
+  return normalizeRuntimeSnapshot(bundled)
+}
+
+function saveContentState(
+  state: SiteDataSnapshot,
+  syncOptions?: { reason: string; promptIfMissingToken?: boolean }
+) {
+  state.generated_at = nowIso()
+  const portable = buildPortableSnapshot(state)
+  try {
+    localStorage.setItem(CONTENT_CACHE_KEY, JSON.stringify(portable))
+  } catch {
+    // ignore storage quota error
+  }
+
+  if (syncOptions) {
+    const cfg = getGitHubSyncConfig()
+    if (cfg.autoDeploy) {
+      void pushSnapshotToGitHub(portable, `chore(content): ${syncOptions.reason}`, {
+        promptIfMissingToken: syncOptions.promptIfMissingToken ?? true,
+      })
+    }
+  }
+}
+
+export function getPortableSiteDataSnapshot(): SiteDataSnapshot {
+  const state = loadContentState()
+  state.generated_at = nowIso()
+  return buildPortableSnapshot(state)
 }
 
 function fail(message: string): never {
@@ -338,7 +202,7 @@ function fail(message: string): never {
   throw new Error(message)
 }
 
-function hydrateArticle(state: StaticDemoState, art: ArticleDetail): ArticleDetail {
+function hydrateArticle(state: SiteDataSnapshot, art: ArticleDetail): ArticleDetail {
   const cat = state.categories.find((c) => c.id === art.category_id) || null
   const tags = state.tags
     .filter((t) => art.tag_ids.includes(t.id))
@@ -349,6 +213,7 @@ function hydrateArticle(state: StaticDemoState, art: ArticleDetail): ArticleDeta
 
   return {
     ...structuredClone(art),
+    cover_image: art.cover_image ? resolveAssetUrl(art.cover_image) : '',
     category: cat ? { id: cat.id, name: cat.name, slug: cat.slug } : null,
     tags,
     comment_count: commentCount,
@@ -392,19 +257,19 @@ function buildPublicCommentTree(comments: CommentItem[], articleId: number): Pub
 /* ---------- Auth & Health ---------- */
 
 export async function staticLogin(payload: LoginPayload): Promise<LoginResult> {
-  const state = loadState()
+  const auth = loadAuthState()
   const username = payload.username.trim()
-  const validUser = username === state.user.username || username === state.user.email
-  if (!validUser || payload.password !== state.adminPassword) {
+  const validUser = username === auth.user.username || username === auth.user.email
+  if (!validUser || payload.password !== auth.adminPassword) {
     fail('用户名或密码错误')
   }
-  state.user.last_login_at = nowIso()
-  saveState(state)
+  auth.user.last_login_at = nowIso()
+  saveAuthState(auth)
   return {
     access_token: 'static-demo-jwt-token',
     token_type: 'bearer',
     expires_in: 86400,
-    user: structuredClone(state.user),
+    user: structuredClone(auth.user),
   }
 }
 
@@ -413,31 +278,31 @@ export async function staticGetMe(): Promise<UserInfo> {
   if (!token) {
     fail('登录已过期，请重新登录')
   }
-  const state = loadState()
-  return structuredClone(state.user)
+  const auth = loadAuthState()
+  return structuredClone(auth.user)
 }
 
 export async function staticChangePassword(data: {
   old_password: string
   new_password: string
 }): Promise<null> {
-  const state = loadState()
-  if (data.old_password !== state.adminPassword) {
+  const auth = loadAuthState()
+  if (data.old_password !== auth.adminPassword) {
     fail('原密码不正确')
   }
-  state.adminPassword = data.new_password
-  saveState(state)
+  auth.adminPassword = data.new_password
+  saveAuthState(auth)
   return null
 }
 
 export async function staticHealthCheck(): Promise<{ status: string; database: string }> {
-  return { status: 'ok', database: 'static-demo' }
+  return { status: 'ok', database: 'github-git-backed' }
 }
 
 /* ---------- Dashboard ---------- */
 
 export async function staticGetDashboardStats(days: 7 | 30 = 7): Promise<DashboardStats> {
-  const state = loadState()
+  const state = loadContentState()
   const activeArticles = state.articles.filter((a) => a.status !== 'trashed')
   const published = activeArticles.filter((a) => a.status === 'published')
   const drafts = activeArticles.filter((a) => a.status === 'draft')
@@ -490,7 +355,7 @@ export async function staticGetDashboardStats(days: 7 | 30 = 7): Promise<Dashboa
 /* ---------- Admin Articles ---------- */
 
 export async function staticListArticles(params: ArticleQuery): Promise<PageResult<ArticleListItem>> {
-  const state = loadState()
+  const state = loadContentState()
   let items = state.articles.map((a) => hydrateArticle(state, a))
 
   if (params.status) {
@@ -538,14 +403,15 @@ export async function staticListArticles(params: ArticleQuery): Promise<PageResu
 }
 
 export async function staticGetAdminArticle(id: number): Promise<ArticleDetail> {
-  const state = loadState()
+  const state = loadContentState()
   const found = state.articles.find((a) => a.id === id)
   if (!found) fail('文章不存在')
   return hydrateArticle(state, found)
 }
 
 export async function staticCreateArticle(data: ArticlePayload): Promise<ArticleDetail> {
-  const state = loadState()
+  const state = loadContentState()
+  const auth = loadAuthState()
   const now = nowIso()
   const slug = data.slug.trim() || `post-${state.nextId}`
   if (state.articles.some((a) => a.slug === slug)) {
@@ -565,7 +431,7 @@ export async function staticCreateArticle(data: ArticlePayload): Promise<Article
     allow_comment: data.allow_comment,
     view_count: 0,
     comment_count: 0,
-    author_id: state.user.id,
+    author_id: auth.user.id,
     category_id: data.category_id,
     category: null,
     tag_ids: [...data.tag_ids],
@@ -576,12 +442,15 @@ export async function staticCreateArticle(data: ArticlePayload): Promise<Article
     updated_at: now,
   }
   state.articles.unshift(created)
-  saveState(state)
+  saveContentState(
+    state,
+    data.status === 'published' ? { reason: `发布文章《${created.title}》` } : undefined
+  )
   return hydrateArticle(state, created)
 }
 
 export async function staticUpdateArticle(id: number, data: ArticlePayload): Promise<ArticleDetail> {
-  const state = loadState()
+  const state = loadContentState()
   const target = state.articles.find((a) => a.id === id)
   if (!target) fail('文章不存在')
 
@@ -590,6 +459,7 @@ export async function staticUpdateArticle(id: number, data: ArticlePayload): Pro
     fail('文章别名 (slug) 已被占用')
   }
 
+  const wasPublished = target.status === 'published'
   const now = nowIso()
   target.title = data.title.trim()
   target.slug = slug
@@ -606,7 +476,12 @@ export async function staticUpdateArticle(id: number, data: ArticlePayload): Pro
     target.published_at = data.published_at || now
   }
   target.updated_at = now
-  saveState(state)
+  saveContentState(
+    state,
+    wasPublished || data.status === 'published'
+      ? { reason: `更新文章《${target.title}》` }
+      : undefined
+  )
   return hydrateArticle(state, target)
 }
 
@@ -614,10 +489,11 @@ export async function staticPatchArticleStatus(
   id: number,
   status: ArticleStatus
 ): Promise<{ id: number; status: ArticleStatus }> {
-  const state = loadState()
+  const state = loadContentState()
   const target = state.articles.find((a) => a.id === id)
   if (!target) fail('文章不存在')
 
+  const wasPublished = target.status === 'published'
   const now = nowIso()
   target.status = status
   target.deleted_at = status === 'trashed' ? now : null
@@ -625,7 +501,12 @@ export async function staticPatchArticleStatus(
     target.published_at = now
   }
   target.updated_at = now
-  saveState(state)
+  saveContentState(
+    state,
+    wasPublished || status === 'published'
+      ? { reason: `变更文章《${target.title}》状态为 ${status}` }
+      : undefined
+  )
   return { id, status }
 }
 
@@ -633,7 +514,7 @@ export async function staticBatchArticles(
   ids: number[],
   action: BatchArticleAction
 ): Promise<{ affected: number }> {
-  const state = loadState()
+  const state = loadContentState()
   const now = nowIso()
   let affected = 0
 
@@ -660,22 +541,23 @@ export async function staticBatchArticles(
       art.updated_at = now
     }
   }
-  saveState(state)
+  saveContentState(state, { reason: `批量操作文章 (${action})` })
   return { affected }
 }
 
 export async function staticDeleteArticle(id: number): Promise<null> {
-  const state = loadState()
+  const state = loadContentState()
+  const target = state.articles.find((a) => a.id === id)
   state.articles = state.articles.filter((a) => a.id !== id)
   state.comments = state.comments.filter((c) => c.article_id !== id)
-  saveState(state)
+  saveContentState(state, { reason: `删除文章《${target?.title || id}》` })
   return null
 }
 
 /* ---------- Categories & Tags ---------- */
 
 export async function staticListAdminCategories(): Promise<CategoryItem[]> {
-  const state = loadState()
+  const state = loadContentState()
   return [...state.categories]
     .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id)
     .map((cat) => ({
@@ -687,7 +569,7 @@ export async function staticListAdminCategories(): Promise<CategoryItem[]> {
 }
 
 export async function staticCreateCategory(data: CategoryForm): Promise<CategoryItem> {
-  const state = loadState()
+  const state = loadContentState()
   if (state.categories.some((c) => c.slug === data.slug.trim())) {
     fail('分类别名已存在')
   }
@@ -702,12 +584,12 @@ export async function staticCreateCategory(data: CategoryForm): Promise<Category
     updated_at: now,
   }
   state.categories.push(item)
-  saveState(state)
+  saveContentState(state, { reason: `新增分类「${item.name}」` })
   return { ...structuredClone(item), article_count: 0 }
 }
 
 export async function staticUpdateCategory(id: number, data: CategoryForm): Promise<CategoryItem> {
-  const state = loadState()
+  const state = loadContentState()
   const item = state.categories.find((c) => c.id === id)
   if (!item) fail('分类不存在')
   if (state.categories.some((c) => c.id !== id && c.slug === data.slug.trim())) {
@@ -718,7 +600,7 @@ export async function staticUpdateCategory(id: number, data: CategoryForm): Prom
   item.description = data.description
   item.sort_order = data.sort_order ?? item.sort_order
   item.updated_at = nowIso()
-  saveState(state)
+  saveContentState(state, { reason: `更新分类「${item.name}」` })
   return {
     ...structuredClone(item),
     article_count: state.articles.filter((a) => a.category_id === id && a.status !== 'trashed')
@@ -727,7 +609,7 @@ export async function staticUpdateCategory(id: number, data: CategoryForm): Prom
 }
 
 export async function staticDeleteCategory(id: number, reassignToDefault = false): Promise<null> {
-  const state = loadState()
+  const state = loadContentState()
   const usedCount = state.articles.filter((a) => a.category_id === id).length
   if (usedCount > 0 && !reassignToDefault) {
     fail('该分类下仍有文章，请确认转移后删除')
@@ -739,12 +621,12 @@ export async function staticDeleteCategory(id: number, reassignToDefault = false
     }
   }
   state.categories = state.categories.filter((c) => c.id !== id)
-  saveState(state)
+  saveContentState(state, { reason: '删除分类' })
   return null
 }
 
 export async function staticListAdminTags(keyword?: string): Promise<TagItem[]> {
-  const state = loadState()
+  const state = loadContentState()
   const q = (keyword || '').trim().toLowerCase()
   return state.tags
     .filter((t) => !q || t.name.toLowerCase().includes(q) || t.slug.toLowerCase().includes(q))
@@ -757,7 +639,7 @@ export async function staticListAdminTags(keyword?: string): Promise<TagItem[]> 
 }
 
 export async function staticCreateTag(data: TagForm): Promise<TagItem> {
-  const state = loadState()
+  const state = loadContentState()
   if (state.tags.some((t) => t.slug === data.slug.trim())) {
     fail('标签别名已存在')
   }
@@ -769,12 +651,12 @@ export async function staticCreateTag(data: TagForm): Promise<TagItem> {
     created_at: nowIso(),
   }
   state.tags.push(tag)
-  saveState(state)
+  saveContentState(state, { reason: `新增标签「${tag.name}」` })
   return { ...structuredClone(tag), article_count: 0 }
 }
 
 export async function staticUpdateTag(id: number, data: TagForm): Promise<TagItem> {
-  const state = loadState()
+  const state = loadContentState()
   const tag = state.tags.find((t) => t.id === id)
   if (!tag) fail('标签不存在')
   if (state.tags.some((t) => t.id !== id && t.slug === data.slug.trim())) {
@@ -783,7 +665,7 @@ export async function staticUpdateTag(id: number, data: TagForm): Promise<TagIte
   tag.name = data.name.trim()
   tag.slug = data.slug.trim()
   tag.color = data.color || tag.color
-  saveState(state)
+  saveContentState(state, { reason: `更新标签「${tag.name}」` })
   return {
     ...structuredClone(tag),
     article_count: state.articles.filter((a) => a.tag_ids.includes(id) && a.status !== 'trashed')
@@ -792,12 +674,12 @@ export async function staticUpdateTag(id: number, data: TagForm): Promise<TagIte
 }
 
 export async function staticDeleteTag(id: number): Promise<null> {
-  const state = loadState()
+  const state = loadContentState()
   for (const art of state.articles) {
     art.tag_ids = art.tag_ids.filter((tid) => tid !== id)
   }
   state.tags = state.tags.filter((t) => t.id !== id)
-  saveState(state)
+  saveContentState(state, { reason: '删除标签' })
   return null
 }
 
@@ -806,7 +688,7 @@ export async function staticDeleteTag(id: number): Promise<null> {
 export async function staticListAdminComments(
   params: CommentQuery
 ): Promise<PageResult<CommentItem>> {
-  const state = loadState()
+  const state = loadContentState()
   let list = [...state.comments]
   if (params.status) {
     list = list.filter((c) => c.status === params.status)
@@ -840,11 +722,11 @@ export async function staticPatchCommentStatus(
   id: number,
   status: CommentStatus
 ): Promise<{ id: number; status: CommentStatus }> {
-  const state = loadState()
+  const state = loadContentState()
   const cmt = state.comments.find((c) => c.id === id)
   if (!cmt) fail('评论不存在')
   cmt.status = status
-  saveState(state)
+  saveContentState(state, { reason: `审核评论 #${id} (${status})` })
   return { id, status }
 }
 
@@ -852,7 +734,7 @@ export async function staticBatchCommentStatus(
   ids: number[],
   status: CommentStatus
 ): Promise<{ affected: number }> {
-  const state = loadState()
+  const state = loadContentState()
   let affected = 0
   for (const cmt of state.comments) {
     if (ids.includes(cmt.id)) {
@@ -860,12 +742,13 @@ export async function staticBatchCommentStatus(
       affected += 1
     }
   }
-  saveState(state)
+  saveContentState(state, { reason: `批量审核评论 (${status})` })
   return { affected }
 }
 
 export async function staticReplyComment(id: number, content: string): Promise<CommentItem> {
-  const state = loadState()
+  const state = loadContentState()
+  const auth = loadAuthState()
   const parent = state.comments.find((c) => c.id === id)
   if (!parent) fail('原评论不存在')
   const reply: CommentItem = {
@@ -874,31 +757,31 @@ export async function staticReplyComment(id: number, content: string): Promise<C
     article_title: parent.article_title,
     article_slug: parent.article_slug,
     parent_id: parent.id,
-    author_name: state.user.nickname || state.user.username,
-    author_email: state.user.email,
+    author_name: auth.user.nickname || auth.user.username,
+    author_email: '',
     author_url: state.siteInfo.social_links.github || null,
     content: content.trim(),
-    ip_address: '127.0.0.1',
+    ip_address: null,
     status: 'approved',
     is_admin: true,
     created_at: nowIso(),
   }
   state.comments.push(reply)
-  saveState(state)
+  saveContentState(state, { reason: `回复评论 #${id}` })
   return structuredClone(reply)
 }
 
 export async function staticDeleteComment(id: number): Promise<null> {
-  const state = loadState()
+  const state = loadContentState()
   state.comments = state.comments.filter((c) => c.id !== id && c.parent_id !== id)
-  saveState(state)
+  saveContentState(state, { reason: `删除评论 #${id}` })
   return null
 }
 
 /* ---------- Media, Settings & Backups ---------- */
 
 export async function staticListMedia(page = 1, page_size = 20): Promise<PageResult<MediaItem>> {
-  const state = loadState()
+  const state = loadContentState()
   const start = (Math.max(1, page) - 1) * Math.max(1, page_size)
   return {
     items: structuredClone(state.media.slice(start, start + page_size)),
@@ -915,10 +798,11 @@ export async function staticUploadMedia(file: File): Promise<MediaItem> {
     reader.onerror = () => reject(new Error('读取文件失败'))
     reader.readAsDataURL(file)
   })
-  const state = loadState()
+  const state = loadContentState()
+  const auth = loadAuthState()
   const item: MediaItem = {
     id: state.nextId++,
-    uploader_id: state.user.id,
+    uploader_id: auth.user.id,
     original_name: file.name,
     filename: file.name,
     file_path: `uploads/${file.name}`,
@@ -928,12 +812,12 @@ export async function staticUploadMedia(file: File): Promise<MediaItem> {
     created_at: nowIso(),
   }
   state.media.unshift(item)
-  saveState(state)
+  saveContentState(state)
   return structuredClone(item)
 }
 
 export async function staticDeleteMedia(id: number, force = false): Promise<null> {
-  const state = loadState()
+  const state = loadContentState()
   const item = state.media.find((m) => m.id === id)
   if (!item) fail('媒体文件不存在')
   const referenced = state.articles.some(
@@ -943,29 +827,31 @@ export async function staticDeleteMedia(id: number, force = false): Promise<null
     fail('该媒体文件正被文章引用，请确认强制删除')
   }
   state.media = state.media.filter((m) => m.id !== id)
-  saveState(state)
+  saveContentState(state)
   return null
 }
 
 export async function staticGetSettings(): Promise<SiteSettings> {
-  const state = loadState()
+  const state = loadContentState()
   return structuredClone(state.siteInfo)
 }
 
 export async function staticUpdateSettings(data: SiteSettings): Promise<SiteSettings> {
-  const state = loadState()
+  const state = loadContentState()
   state.siteInfo = structuredClone(data)
-  saveState(state)
+  saveContentState(state, { reason: '更新站点基本设置' })
   return structuredClone(state.siteInfo)
 }
 
 export async function staticUpdateBloggerStatus(data: BloggerStatus): Promise<BloggerStatus> {
-  const state = loadState()
+  const state = loadContentState()
   state.siteInfo.blogger_status = {
     ...structuredClone(data),
     updated_at: nowIso(),
   }
-  saveState(state)
+  saveContentState(state, {
+    reason: `更新此刻状态：${data.label || data.state}`,
+  })
   return structuredClone(state.siteInfo.blogger_status)
 }
 
@@ -982,17 +868,17 @@ function triggerClientDownload(filename: string, content: string, mime: string) 
 }
 
 export async function staticDownloadDbBackup(): Promise<void> {
-  const state = loadState()
+  const state = getPortableSiteDataSnapshot()
   triggerClientDownload(
-    'blog_static_demo_backup.json',
+    'siteData.backup.json',
     JSON.stringify(state, null, 2),
     'application/json;charset=utf-8'
   )
-  ElMessage.success('已导出当前静态演示库 JSON 快照')
+  ElMessage.success('已导出当前站点 JSON 数据快照')
 }
 
 export async function staticDownloadMarkdownBackup(): Promise<void> {
-  const state = loadState()
+  const state = loadContentState()
   const mdBundle = state.articles
     .filter((a) => a.status !== 'trashed')
     .map(
@@ -1001,25 +887,25 @@ export async function staticDownloadMarkdownBackup(): Promise<void> {
     )
     .join('\n\n<!-- ===================================== -->\n\n')
   triggerClientDownload('blog_articles_export.md', mdBundle, 'text/markdown;charset=utf-8')
-  ElMessage.success('已导出静态演示文章 Markdown 合集')
+  ElMessage.success('已导出文章 Markdown 合集')
 }
 
 /* ---------- Public Blog ---------- */
 
 export async function getStaticSiteInfo(): Promise<SiteSettings> {
-  const state = loadState()
+  const state = loadContentState()
   return structuredClone(state.siteInfo)
 }
 
 export async function getStaticStatus(): Promise<BloggerStatus> {
-  const state = loadState()
+  const state = loadContentState()
   return structuredClone(state.siteInfo.blogger_status)
 }
 
 export async function listStaticArticles(
   params: PublicArticlesQuery
 ): Promise<PageResult<ArticleListItem>> {
-  const state = loadState()
+  const state = loadContentState()
   let filtered = state.articles
     .filter((a) => a.status === 'published')
     .map((a) => hydrateArticle(state, a))
@@ -1060,18 +946,16 @@ export async function listStaticArticles(
 }
 
 export async function getStaticArticle(slug: string): Promise<ArticleDetail> {
-  const state = loadState()
+  const state = loadContentState()
   const found = state.articles.find((a) => a.slug === slug && a.status === 'published')
   if (!found) {
     fail('文章不存在')
   }
-  found.view_count += 1
-  saveState(state)
   return hydrateArticle(state, found)
 }
 
 export async function listStaticCategories(): Promise<PublicCategory[]> {
-  const state = loadState()
+  const state = loadContentState()
   const published = state.articles.filter((a) => a.status === 'published')
   return state.categories.map((cat) => ({
     id: cat.id,
@@ -1083,7 +967,7 @@ export async function listStaticCategories(): Promise<PublicCategory[]> {
 }
 
 export async function listStaticTags(): Promise<PublicTag[]> {
-  const state = loadState()
+  const state = loadContentState()
   const published = state.articles.filter((a) => a.status === 'published')
   return state.tags.map((tag) => ({
     id: tag.id,
@@ -1095,7 +979,7 @@ export async function listStaticTags(): Promise<PublicTag[]> {
 }
 
 export async function listStaticComments(slug: string): Promise<PublicCommentNode[]> {
-  const state = loadState()
+  const state = loadContentState()
   const article = state.articles.find((a) => a.slug === slug)
   if (!article) return []
   return buildPublicCommentTree(state.comments, article.id)
@@ -1105,7 +989,7 @@ export async function submitStaticComment(
   slug: string,
   data: PublicCommentSubmit
 ): Promise<{ id: number; status: string }> {
-  const state = loadState()
+  const state = loadContentState()
   const article = state.articles.find((a) => a.slug === slug)
   if (!article) fail('文章不存在')
 
@@ -1117,15 +1001,15 @@ export async function submitStaticComment(
     article_slug: article.slug,
     parent_id: data.parent_id ?? null,
     author_name: data.author_name,
-    author_email: data.author_email,
+    author_email: '',
     author_url: data.author_url || null,
     content: data.content,
-    ip_address: '127.0.0.1',
+    ip_address: null,
     status,
     is_admin: false,
     created_at: nowIso(),
   }
   state.comments.push(newComment)
-  saveState(state)
+  saveContentState(state)
   return { id: newComment.id, status }
 }
