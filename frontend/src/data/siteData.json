@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-21T11:08:54.036Z",
+  "generated_at": "2026-12-21T11:20:16.733Z",
   "siteInfo": {
     "site_title": "我的个人博客",
     "site_subtitle": "记录技术思考与生活点滴",
@@ -82,6 +82,29 @@
     }
   ],
   "articles": [
+    {
+      "id": 1000,
+      "title": "test",
+      "slug": "test",
+      "summary": "",
+      "content": "hello",
+      "cover_image": "",
+      "status": "published",
+      "is_pinned": false,
+      "is_featured": false,
+      "allow_comment": true,
+      "view_count": 0,
+      "comment_count": 0,
+      "author_id": 1,
+      "category_id": 1,
+      "category": null,
+      "tag_ids": [],
+      "tags": [],
+      "published_at": "2026-12-21T11:20:16.733Z",
+      "deleted_at": null,
+      "created_at": "2026-12-21T11:20:16.733Z",
+      "updated_at": "2026-12-21T11:20:16.733Z"
+    },
     {
       "id": 1,
       "title": "你好，世界：把博客做成一间会呼吸的数字客厅",
@@ -265,5 +288,5 @@
       "created_at": "2026-12-08T09:00:00Z"
     }
   ],
-  "nextId": 1000
+  "nextId": 1001
 }
