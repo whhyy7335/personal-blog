@@ -32,8 +32,7 @@ Copy-Item .env.example .env
 .\.venv\Scripts\uvicorn.exe app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-> 默认管理员账号：`admin` / `Admin123456`（可在 `backend/.env` 中修改，首次登录后请及时修改密码）。
-
+> 默认管理员账号：`whhyy7335` / `000000`
 ### 2. 前端准备（首次）
 
 ```powershell
