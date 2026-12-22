@@ -71,7 +71,32 @@
               <button type="button" class="cancel-reply-btn" @click="replyTarget = null">取消回复</button>
             </div>
 
-            <div class="form-row-3">
+            <div v-if="isCloudCommentEnabled" class="visitor-auth-bar">
+              <template v-if="visitorAuth.isLoggedIn">
+                <div class="logged-in-info">
+                  <span class="visitor-badge">@{{ visitorAuth.user?.username }}</span>
+                  <span class="visitor-privacy">已登录 · 邮箱仅博主后台可见</span>
+                </div>
+                <button type="button" class="cancel-reply-btn" @click="visitorAuth.logout()">
+                  退出登录
+                </button>
+              </template>
+              <template v-else>
+                <div class="guest-info">
+                  <span>留言前请先注册或登录（邮箱仅博主后台可见，不公开显示）</span>
+                </div>
+                <div class="guest-actions">
+                  <button type="button" class="mini-auth-btn primary" @click="visitorAuth.openRegister()">
+                    注册账号
+                  </button>
+                  <button type="button" class="mini-auth-btn" @click="visitorAuth.openLogin()">
+                    登录
+                  </button>
+                </div>
+              </template>
+            </div>
+
+            <div v-else class="form-row-3">
               <el-input v-model="commentForm.author_name" placeholder="你的称呼 *" maxlength="50" />
               <el-input v-model="commentForm.author_email" placeholder="邮箱（不会公开）*" maxlength="120" />
               <el-input v-model="commentForm.author_url" placeholder="个人网站（选填）" maxlength="255" />
@@ -83,15 +108,32 @@
               :rows="4"
               maxlength="2000"
               show-word-limit
-              placeholder="写下你的想法、问候或建议..."
+              :placeholder="
+                isCloudCommentEnabled && !visitorAuth.isLoggedIn
+                  ? '点击此处注册/登录后即可写下留言...'
+                  : '写下你的想法、问候或建议...'
+              "
+              @focus="onComposerFocus"
             />
 
             <div class="form-submit-row">
               <span class="audit-hint">
-                {{ siteInfo.comment_need_audit ? '寄出后经博主翻阅即可展示' : '寄出后将立即贴在信板上' }}
+                {{
+                  isCloudCommentEnabled
+                    ? '登录后寄出即可实时展示，邮箱仅博主可见'
+                    : siteInfo.comment_need_audit
+                      ? '寄出后经博主翻阅即可展示'
+                      : '寄出后将立即贴在信板上'
+                }}
               </span>
               <button type="submit" class="paint-btn paint-btn-sm" :disabled="submitting">
-                {{ submitting ? '寄出中...' : '寄出短笺' }}
+                {{
+                  submitting
+                    ? '寄出中...'
+                    : isCloudCommentEnabled && !visitorAuth.isLoggedIn
+                      ? '注册 / 登录后留言'
+                      : '寄出短笺'
+                }}
               </button>
             </div>
           </form>
@@ -130,6 +172,7 @@ import { MdCatalog, MdPreview } from 'md-editor-v3'
 import 'md-editor-v3/lib/preview.css'
 
 import type { ArticleDetail } from '@/api/article'
+import { isCloudCommentEnabled } from '@/api/commentCloud'
 import {
   getPublicArticleApi,
   listPublicCommentsApi,
@@ -139,11 +182,13 @@ import {
 import CommentNode from '@/components/blog/CommentNode.vue'
 import { useDayCycle } from '@/composables/useDayCycle'
 import { usePublicSite } from '@/composables/usePublicSite'
+import { useVisitorAuthStore } from '@/stores/visitorAuth'
 import { formatDateTime, sanitizeHtml } from '@/utils/format'
 
 const route = useRoute()
 const { isNight } = useDayCycle()
 const { siteInfo, loadSiteInfo } = usePublicSite()
+const visitorAuth = useVisitorAuthStore()
 
 const previewId = 'blog-post-preview'
 const scrollEl = document.documentElement
@@ -210,7 +255,17 @@ function updateScrollProgress() {
   readProgress.value = Math.min(100, Math.max(0, Math.round((window.scrollY / totalScroll) * 100)))
 }
 
+function onComposerFocus() {
+  if (isCloudCommentEnabled && !visitorAuth.isLoggedIn) {
+    visitorAuth.openRegister()
+  }
+}
+
 function onSelectReply(node: PublicCommentNode) {
+  if (isCloudCommentEnabled && !visitorAuth.isLoggedIn) {
+    visitorAuth.openRegister()
+    return
+  }
   replyTarget.value = node
   const el = document.querySelector('.comment-form')
   el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -218,6 +273,45 @@ function onSelectReply(node: PublicCommentNode) {
 
 async function submitComment() {
   if (!article.value) return
+  if (isCloudCommentEnabled) {
+    if (!visitorAuth.isLoggedIn) {
+      visitorAuth.openRegister()
+      return
+    }
+    if (!commentForm.content.trim()) {
+      ElMessage.warning('请先写下留言内容')
+      return
+    }
+    submitting.value = true
+    try {
+      const res = await submitPublicCommentApi(article.value.slug, {
+        parent_id: replyTarget.value?.id ?? null,
+        author_name: visitorAuth.user?.username || '',
+        author_email: visitorAuth.user?.email || '',
+        author_url: visitorAuth.user?.website || undefined,
+        content: commentForm.content.trim(),
+        article_title: article.value.title,
+      })
+      commentForm.content = ''
+      replyTarget.value = null
+      if (res.status === 'approved') {
+        ElMessage.success('短笺已贴上信板')
+        comments.value = await listPublicCommentsApi(article.value.slug)
+      } else {
+        ElMessage.success('短笺已收到，博主翻阅后即可展示')
+      }
+    } catch (err) {
+      const status = (err as { status?: number })?.status
+      if (status === 401) {
+        visitorAuth.logout()
+        visitorAuth.openLogin()
+      }
+    } finally {
+      submitting.value = false
+    }
+    return
+  }
+
   if (!commentForm.author_name.trim() || !commentForm.author_email.trim() || !commentForm.content.trim()) {
     ElMessage.warning('请填写称呼、邮箱和留言内容')
     return
@@ -234,6 +328,7 @@ async function submitComment() {
       author_email: commentForm.author_email.trim(),
       author_url: commentForm.author_url.trim() || undefined,
       content: commentForm.content.trim(),
+      article_title: article.value.title,
     })
 
     commentForm.content = ''
@@ -381,6 +476,64 @@ onUnmounted(() => {
   box-shadow: var(--shadow-paper);
   margin: 14px 0;
   display: block;
+}
+
+.visitor-auth-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--rose-soft, rgba(156, 67, 83, 0.08));
+  border: 1px dashed var(--line);
+  font-size: 13px;
+  color: var(--ink-soft, #5e4b43);
+}
+
+.logged-in-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.visitor-badge {
+  font-weight: 600;
+  color: var(--rose-deep, #9c4353);
+}
+
+.visitor-privacy {
+  font-size: 12px;
+  color: var(--pencil, #8a7970);
+}
+
+.guest-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.mini-auth-btn {
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card, #fffdf9);
+  color: var(--ink, #322723);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.mini-auth-btn.primary {
+  background: var(--rose, #9c4353);
+  border-color: var(--rose, #9c4353);
+  color: #fffaf4;
+}
+
+.mini-auth-btn:hover {
+  opacity: 0.9;
+  transform: translateY(-1px);
 }
 
 .toc-aside {

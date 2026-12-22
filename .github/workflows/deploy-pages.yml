@@ -42,6 +42,7 @@ jobs:
         env:
           VITE_BASE_PATH: /personal-blog/
           VITE_STATIC_DEMO: "true"
+          VITE_COMMENT_API_URL: https://personal-blog-api.whhyy7335.workers.dev
         run: npm run build
 
       - name: Upload Pages artifact

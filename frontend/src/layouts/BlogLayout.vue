@@ -22,6 +22,16 @@
 
           <TimeMachine />
 
+          <button
+            v-if="isCloudCommentEnabled"
+            class="admin-link"
+            :title="visitorAuth.isLoggedIn ? '点击退出当前读者账号' : '注册或登录读者账号'"
+            @click="onVisitorNavClick"
+          >
+            <el-icon><User /></el-icon>
+            <span class="admin-text">{{ visitorAuth.isLoggedIn ? visitorAuth.user?.username : '登录' }}</span>
+          </button>
+
           <router-link to="/admin/dashboard" class="admin-link" title="进入管理后台">
             <el-icon><Setting /></el-icon>
             <span class="admin-text">后台</span>
@@ -50,20 +60,40 @@
     </footer>
 
     <SearchModal v-model="searchVisible" />
+    <VisitorAuthModal v-if="isCloudCommentEnabled" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { isCloudCommentEnabled } from '@/api/commentCloud'
 import SearchModal from '@/components/blog/SearchModal.vue'
 import TimeMachine from '@/components/blog/TimeMachine.vue'
+import VisitorAuthModal from '@/components/blog/VisitorAuthModal.vue'
 import { useDayCycle } from '@/composables/useDayCycle'
 import { usePublicSite } from '@/composables/usePublicSite'
+import { useVisitorAuthStore } from '@/stores/visitorAuth'
 
 useDayCycle()
 const { siteInfo, loadSiteInfo } = usePublicSite()
+const visitorAuth = useVisitorAuthStore()
 const searchVisible = ref(false)
 const scrolled = ref(false)
+
+async function onVisitorNavClick() {
+  if (!visitorAuth.isLoggedIn) {
+    visitorAuth.openRegister()
+    return
+  }
+  await ElMessageBox.confirm(`当前登录为 @${visitorAuth.user?.username}，是否退出登录？`, '读者账号', {
+    confirmButtonText: '退出登录',
+    cancelButtonText: '继续浏览',
+    type: 'info',
+  })
+  visitorAuth.logout()
+  ElMessage.success('已退出读者账号')
+}
 
 function onGlobalKeydown(e: KeyboardEvent) {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -78,6 +108,9 @@ function onScroll() {
 
 onMounted(() => {
   loadSiteInfo()
+  if (isCloudCommentEnabled && visitorAuth.token) {
+    void visitorAuth.refreshMe()
+  }
   onScroll()
   window.addEventListener('keydown', onGlobalKeydown)
   window.addEventListener('scroll', onScroll, { passive: true })

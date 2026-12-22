@@ -1,12 +1,60 @@
 <template>
   <div class="page-card">
-    <el-tabs v-model="activeStatus" @tab-change="searchResetPage">
+    <el-tabs v-model="activeStatus" @tab-change="onTabChange">
       <el-tab-pane label="全部评论" name="" />
       <el-tab-pane label="待审核" name="pending" />
       <el-tab-pane label="已通过" name="approved" />
       <el-tab-pane label="已拒绝" name="rejected" />
       <el-tab-pane label="垃圾评论" name="spam" />
+      <el-tab-pane v-if="isCloudCommentEnabled" label="注册用户与邮箱" name="users" />
     </el-tabs>
+
+    <template v-if="activeStatus === 'users'">
+      <div class="page-toolbar">
+        <div class="toolbar-left">
+          <el-input
+            v-model="userKeyword"
+            placeholder="搜索用户名或邮箱"
+            clearable
+            style="width: 240px"
+            @keyup.enter="searchUsersReset"
+            @clear="searchUsersReset"
+          />
+          <el-button @click="searchUsersReset">搜索</el-button>
+        </div>
+        <div class="sub-text">以下邮箱仅管理员后台可见，评论区不会公开显示</div>
+      </div>
+
+      <el-table v-loading="loadingUsers" :data="registeredUsers" stripe>
+        <el-table-column prop="id" label="ID" width="70" />
+        <el-table-column prop="username" label="用户名" min-width="140" />
+        <el-table-column prop="email" label="联系邮箱（私密）" min-width="220" />
+        <el-table-column label="个人主页" min-width="180">
+          <template #default="{ row }">
+            <a v-if="row.website" :href="row.website" target="_blank" rel="noopener noreferrer">
+              {{ row.website }}
+            </a>
+            <span v-else class="sub-text">-</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="comment_count" label="评论数" width="90" />
+        <el-table-column label="注册时间" width="170">
+          <template #default="{ row }">{{ formatDateTime(row.created_at) }}</template>
+        </el-table-column>
+      </el-table>
+
+      <div class="pagination-wrap">
+        <el-pagination
+          v-model:current-page="userPage"
+          v-model:page-size="userPageSize"
+          :total="userTotal"
+          layout="total, prev, pager, next"
+          @current-change="fetchUsers"
+        />
+      </div>
+    </template>
+
+    <template v-else>
 
     <div class="page-toolbar">
       <div class="toolbar-left">
@@ -87,6 +135,7 @@
         @current-change="fetchComments"
       />
     </div>
+    </template>
 
     <el-dialog v-model="replyVisible" title="博主快捷回复" width="460px">
       <p class="reply-target">回复 @{{ replyingComment?.author_name }}：{{ replyingComment?.content }}</p>
@@ -111,16 +160,28 @@ import {
   type CommentItem,
   type CommentStatus,
 } from '@/api/comment'
+import {
+  cloudListAdminUsersApi,
+  isCloudCommentEnabled,
+  type AdminRegisteredUser,
+} from '@/api/commentCloud'
 import { formatDateTime } from '@/utils/format'
 
 const loading = ref(false)
-const activeStatus = ref<CommentStatus | ''>('')
+const activeStatus = ref<CommentStatus | '' | 'users'>('')
 const keyword = ref('')
 const page = ref(1)
 const pageSize = ref(10)
 const total = ref(0)
 const items = ref<CommentItem[]>([])
 const selectedIds = ref<number[]>([])
+
+const loadingUsers = ref(false)
+const userKeyword = ref('')
+const userPage = ref(1)
+const userPageSize = ref(20)
+const userTotal = ref(0)
+const registeredUsers = ref<AdminRegisteredUser[]>([])
 
 const replyVisible = ref(false)
 const replying = ref(false)
@@ -136,6 +197,7 @@ function statusType(s: CommentStatus) {
 }
 
 async function fetchComments() {
+  if (activeStatus.value === 'users') return
   loading.value = true
   try {
     const res = await listCommentsApi({
@@ -149,6 +211,36 @@ async function fetchComments() {
   } finally {
     loading.value = false
   }
+}
+
+async function fetchUsers() {
+  if (!isCloudCommentEnabled) return
+  loadingUsers.value = true
+  try {
+    const res = await cloudListAdminUsersApi({
+      page: userPage.value,
+      page_size: userPageSize.value,
+      keyword: userKeyword.value.trim() || undefined,
+    })
+    registeredUsers.value = res.items
+    userTotal.value = res.total
+  } finally {
+    loadingUsers.value = false
+  }
+}
+
+function onTabChange() {
+  if (activeStatus.value === 'users') {
+    userPage.value = 1
+    fetchUsers()
+  } else {
+    searchResetPage()
+  }
+}
+
+function searchUsersReset() {
+  userPage.value = 1
+  fetchUsers()
 }
 
 onMounted(fetchComments)

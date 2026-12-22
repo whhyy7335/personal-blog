@@ -2,6 +2,11 @@ import request, { type PageResult } from '@/utils/request'
 import type { ArticleDetail, ArticleListItem } from '@/api/article'
 import type { BloggerStatus, SiteSettings } from '@/api/mediaAndSetting'
 import {
+  cloudListPublicCommentsApi,
+  cloudSubmitPublicCommentApi,
+  isCloudCommentEnabled,
+} from '@/api/commentCloud'
+import {
   getStaticArticle,
   getStaticSiteInfo,
   getStaticStatus,
@@ -47,6 +52,7 @@ export interface PublicCommentSubmit {
   author_email: string
   author_url?: string
   content: string
+  article_title?: string
 }
 
 export interface PublicArticlesQuery {
@@ -88,11 +94,13 @@ export function listPublicTagsApi() {
 }
 
 export function listPublicCommentsApi(slug: string) {
+  if (isStaticDemo && isCloudCommentEnabled) return cloudListPublicCommentsApi(slug)
   if (isStaticDemo) return listStaticComments(slug)
   return request.get<never, PublicCommentNode[]>(`/public/articles/${slug}/comments`)
 }
 
 export function submitPublicCommentApi(slug: string, data: PublicCommentSubmit) {
+  if (isStaticDemo && isCloudCommentEnabled) return cloudSubmitPublicCommentApi(slug, data)
   if (isStaticDemo) return submitStaticComment(slug, data)
   return request.post<never, { id: number; status: string }>(
     `/public/articles/${slug}/comments`,

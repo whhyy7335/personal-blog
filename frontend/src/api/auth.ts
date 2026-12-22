@@ -1,5 +1,11 @@
 import request from '@/utils/request'
 import {
+  cloudAdminChangePasswordApi,
+  cloudAdminLoginApi,
+  cloudAdminMeApi,
+  isCloudCommentEnabled,
+} from '@/api/commentCloud'
+import {
   staticChangePassword,
   staticGetMe,
   staticHealthCheck,
@@ -34,16 +40,23 @@ export interface LoginResult {
 }
 
 export function loginApi(data: LoginPayload) {
+  if (isStaticDemo && isCloudCommentEnabled) return cloudAdminLoginApi(data)
   if (isStaticDemo) return staticLogin(data)
   return request.post<never, LoginResult>('/admin/auth/login', data)
 }
 
 export function getMeApi() {
+  if (isStaticDemo && isCloudCommentEnabled) {
+    const cached = cloudAdminMeApi()
+    if (cached) return Promise.resolve(cached)
+    return staticGetMe()
+  }
   if (isStaticDemo) return staticGetMe()
   return request.get<never, UserInfo>('/admin/auth/me')
 }
 
 export function changePasswordApi(data: { old_password: string; new_password: string }) {
+  if (isStaticDemo && isCloudCommentEnabled) return cloudAdminChangePasswordApi(data)
   if (isStaticDemo) return staticChangePassword(data)
   return request.put<never, null>('/admin/auth/password', data)
 }
