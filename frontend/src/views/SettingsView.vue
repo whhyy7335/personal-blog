@@ -132,7 +132,10 @@ import {
   type SiteSettings,
 } from '@/api/mediaAndSetting'
 import MediaPicker from '@/components/MediaPicker.vue'
+import { usePublicSite } from '@/composables/usePublicSite'
 import { githubSyncState } from '@/utils/githubSync'
+
+const { loadSiteInfo } = usePublicSite()
 
 const activeTab = ref('site')
 const loading = ref(false)
@@ -195,8 +198,12 @@ function handlePickImage(url: string) {
 async function saveSettings() {
   saving.value = true
   try {
-    form.value = await updateSettingsApi(form.value)
+    const payload = JSON.parse(JSON.stringify(form.value)) as SiteSettings
+    form.value = await updateSettingsApi(payload)
+    await loadSiteInfo(true)
     ElMessage.success('系统设置已保存')
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '保存系统设置失败')
   } finally {
     saving.value = false
   }

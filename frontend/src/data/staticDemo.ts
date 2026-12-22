@@ -47,6 +47,10 @@ function nowIso(): string {
   return new Date().toISOString()
 }
 
+function deepClone<T>(val: T): T {
+  return JSON.parse(JSON.stringify(val)) as T
+}
+
 function resolveAssetUrl(url: string | null | undefined): string {
   if (!url) return ''
   const trimmed = url.trim()
@@ -83,7 +87,7 @@ function toPortableAssetUrl(url: string | null | undefined): string {
 }
 
 function normalizeRuntimeSnapshot(raw: SiteDataSnapshot): SiteDataSnapshot {
-  const copy = structuredClone(raw)
+  const copy = deepClone(raw)
   copy.siteInfo.site_logo = resolveAssetUrl(copy.siteInfo.site_logo)
   copy.siteInfo.site_favicon = resolveAssetUrl(copy.siteInfo.site_favicon)
   copy.siteInfo.blogger_avatar = resolveAssetUrl(copy.siteInfo.blogger_avatar)
@@ -97,7 +101,7 @@ function normalizeRuntimeSnapshot(raw: SiteDataSnapshot): SiteDataSnapshot {
 }
 
 export function buildPortableSnapshot(state: SiteDataSnapshot): SiteDataSnapshot {
-  const snap = structuredClone(state)
+  const snap = deepClone(state)
   snap.siteInfo.site_logo = toPortableAssetUrl(snap.siteInfo.site_logo)
   snap.siteInfo.site_favicon = toPortableAssetUrl(snap.siteInfo.site_favicon)
   snap.siteInfo.blogger_avatar = toPortableAssetUrl(snap.siteInfo.blogger_avatar)
@@ -212,7 +216,7 @@ function hydrateArticle(state: SiteDataSnapshot, art: ArticleDetail): ArticleDet
   ).length
 
   return {
-    ...structuredClone(art),
+    ...deepClone(art),
     cover_image: art.cover_image ? resolveAssetUrl(art.cover_image) : '',
     category: cat ? { id: cat.id, name: cat.name, slug: cat.slug } : null,
     tags,
@@ -269,7 +273,7 @@ export async function staticLogin(payload: LoginPayload): Promise<LoginResult> {
     access_token: 'static-demo-jwt-token',
     token_type: 'bearer',
     expires_in: 86400,
-    user: structuredClone(auth.user),
+    user: deepClone(auth.user),
   }
 }
 
@@ -279,7 +283,7 @@ export async function staticGetMe(): Promise<UserInfo> {
     fail('登录已过期，请重新登录')
   }
   const auth = loadAuthState()
-  return structuredClone(auth.user)
+  return deepClone(auth.user)
 }
 
 export async function staticChangePassword(data: {
@@ -561,7 +565,7 @@ export async function staticListAdminCategories(): Promise<CategoryItem[]> {
   return [...state.categories]
     .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id)
     .map((cat) => ({
-      ...structuredClone(cat),
+      ...deepClone(cat),
       article_count: state.articles.filter(
         (a) => a.category_id === cat.id && a.status !== 'trashed'
       ).length,
@@ -585,7 +589,7 @@ export async function staticCreateCategory(data: CategoryForm): Promise<Category
   }
   state.categories.push(item)
   saveContentState(state, { reason: `新增分类「${item.name}」` })
-  return { ...structuredClone(item), article_count: 0 }
+  return { ...deepClone(item), article_count: 0 }
 }
 
 export async function staticUpdateCategory(id: number, data: CategoryForm): Promise<CategoryItem> {
@@ -602,7 +606,7 @@ export async function staticUpdateCategory(id: number, data: CategoryForm): Prom
   item.updated_at = nowIso()
   saveContentState(state, { reason: `更新分类「${item.name}」` })
   return {
-    ...structuredClone(item),
+    ...deepClone(item),
     article_count: state.articles.filter((a) => a.category_id === id && a.status !== 'trashed')
       .length,
   }
@@ -631,7 +635,7 @@ export async function staticListAdminTags(keyword?: string): Promise<TagItem[]> 
   return state.tags
     .filter((t) => !q || t.name.toLowerCase().includes(q) || t.slug.toLowerCase().includes(q))
     .map((tag) => ({
-      ...structuredClone(tag),
+      ...deepClone(tag),
       article_count: state.articles.filter(
         (a) => a.tag_ids.includes(tag.id) && a.status !== 'trashed'
       ).length,
@@ -652,7 +656,7 @@ export async function staticCreateTag(data: TagForm): Promise<TagItem> {
   }
   state.tags.push(tag)
   saveContentState(state, { reason: `新增标签「${tag.name}」` })
-  return { ...structuredClone(tag), article_count: 0 }
+  return { ...deepClone(tag), article_count: 0 }
 }
 
 export async function staticUpdateTag(id: number, data: TagForm): Promise<TagItem> {
@@ -667,7 +671,7 @@ export async function staticUpdateTag(id: number, data: TagForm): Promise<TagIte
   tag.color = data.color || tag.color
   saveContentState(state, { reason: `更新标签「${tag.name}」` })
   return {
-    ...structuredClone(tag),
+    ...deepClone(tag),
     article_count: state.articles.filter((a) => a.tag_ids.includes(id) && a.status !== 'trashed')
       .length,
   }
@@ -711,7 +715,7 @@ export async function staticListAdminComments(
   const start = (page - 1) * pageSize
 
   return {
-    items: structuredClone(list.slice(start, start + pageSize)),
+    items: deepClone(list.slice(start, start + pageSize)),
     total: list.length,
     page,
     page_size: pageSize,
@@ -768,7 +772,7 @@ export async function staticReplyComment(id: number, content: string): Promise<C
   }
   state.comments.push(reply)
   saveContentState(state, { reason: `回复评论 #${id}` })
-  return structuredClone(reply)
+  return deepClone(reply)
 }
 
 export async function staticDeleteComment(id: number): Promise<null> {
@@ -784,7 +788,7 @@ export async function staticListMedia(page = 1, page_size = 20): Promise<PageRes
   const state = loadContentState()
   const start = (Math.max(1, page) - 1) * Math.max(1, page_size)
   return {
-    items: structuredClone(state.media.slice(start, start + page_size)),
+    items: deepClone(state.media.slice(start, start + page_size)),
     total: state.media.length,
     page,
     page_size,
@@ -813,7 +817,7 @@ export async function staticUploadMedia(file: File): Promise<MediaItem> {
   }
   state.media.unshift(item)
   saveContentState(state)
-  return structuredClone(item)
+  return deepClone(item)
 }
 
 export async function staticDeleteMedia(id: number, force = false): Promise<null> {
@@ -833,26 +837,30 @@ export async function staticDeleteMedia(id: number, force = false): Promise<null
 
 export async function staticGetSettings(): Promise<SiteSettings> {
   const state = loadContentState()
-  return structuredClone(state.siteInfo)
+  return deepClone(state.siteInfo)
 }
 
 export async function staticUpdateSettings(data: SiteSettings): Promise<SiteSettings> {
   const state = loadContentState()
-  state.siteInfo = structuredClone(data)
-  saveContentState(state, { reason: '更新站点基本设置' })
-  return structuredClone(state.siteInfo)
+  const incoming = deepClone(data)
+  state.siteInfo = {
+    ...incoming,
+    blogger_status: state.siteInfo.blogger_status || incoming.blogger_status,
+  }
+  saveContentState(state, { reason: '更新站点系统设置' })
+  return deepClone(state.siteInfo)
 }
 
 export async function staticUpdateBloggerStatus(data: BloggerStatus): Promise<BloggerStatus> {
   const state = loadContentState()
   state.siteInfo.blogger_status = {
-    ...structuredClone(data),
+    ...deepClone(data),
     updated_at: nowIso(),
   }
   saveContentState(state, {
     reason: `更新此刻状态：${data.label || data.state}`,
   })
-  return structuredClone(state.siteInfo.blogger_status)
+  return deepClone(state.siteInfo.blogger_status)
 }
 
 function triggerClientDownload(filename: string, content: string, mime: string) {
@@ -894,12 +902,12 @@ export async function staticDownloadMarkdownBackup(): Promise<void> {
 
 export async function getStaticSiteInfo(): Promise<SiteSettings> {
   const state = loadContentState()
-  return structuredClone(state.siteInfo)
+  return deepClone(state.siteInfo)
 }
 
 export async function getStaticStatus(): Promise<BloggerStatus> {
   const state = loadContentState()
-  return structuredClone(state.siteInfo.blogger_status)
+  return deepClone(state.siteInfo.blogger_status)
 }
 
 export async function listStaticArticles(
