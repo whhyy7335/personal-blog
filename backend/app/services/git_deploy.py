@@ -199,12 +199,45 @@ def build_site_data_snapshot(db: Session) -> dict[str, Any]:
             "size": 618420,
             "created_at": "2026-12-08T09:00:00Z",
         },
+        {
+            "id": 4,
+            "uploader_id": 1,
+            "original_name": "auto-deploy-cover.jpg",
+            "filename": "auto-deploy-cover.jpg",
+            "file_path": "art/auto-deploy-cover.jpg",
+            "url": "art/auto-deploy-cover.jpg",
+            "mime_type": "image/jpeg",
+            "size": 891745,
+            "created_at": "2026-12-22T00:15:00Z",
+        },
+        {
+            "id": 5,
+            "uploader_id": 1,
+            "original_name": "auto-deploy-analogy.jpg",
+            "filename": "auto-deploy-analogy.jpg",
+            "file_path": "art/auto-deploy-analogy.jpg",
+            "url": "art/auto-deploy-analogy.jpg",
+            "mime_type": "image/jpeg",
+            "size": 993065,
+            "created_at": "2026-12-22T00:15:00Z",
+        },
+        {
+            "id": 6,
+            "uploader_id": 1,
+            "original_name": "auto-deploy-workflow.jpg",
+            "filename": "auto-deploy-workflow.jpg",
+            "file_path": "art/auto-deploy-workflow.jpg",
+            "url": "art/auto-deploy-workflow.jpg",
+            "mime_type": "image/jpeg",
+            "size": 655416,
+            "created_at": "2026-12-22T00:15:00Z",
+        },
     ]
 
     media_rows = db.scalars(select(Media).order_by(Media.id.desc())).all()
     db_media = [
         {
-            "id": m.id + 10,
+            "id": m.id + 20,
             "uploader_id": m.uploader_id,
             "original_name": m.original_name,
             "filename": m.filename,

@@ -48,7 +48,7 @@
         <div v-reveal="80" class="article-content-card">
           <MdPreview
             :id="previewId"
-            :model-value="article.content"
+            :model-value="renderedContent"
             :theme="isNight ? 'dark' : 'light'"
             :sanitize="sanitizeHtml"
           />
@@ -165,6 +165,17 @@ const commentForm = reactive({
 const estimatedMinutes = computed(() => {
   const len = (article.value?.content || '').length
   return Math.max(1, Math.ceil(len / 450))
+})
+
+const baseUrl = import.meta.env.BASE_URL
+
+const renderedContent = computed(() => {
+  const raw = article.value?.content || ''
+  if (!raw) return ''
+  return raw.replace(
+    /(!\[[^\]]*\]\()(?:\.?\/?(?:personal-blog\/)?)((?:art|uploads)\/[^)\s]+)(\))/g,
+    `$1${baseUrl}$2$3`
+  )
 })
 
 function countTree(nodes: PublicCommentNode[]): number {
@@ -360,6 +371,16 @@ onUnmounted(() => {
 
 .article-content-card :deep(.md-editor) {
   background: transparent;
+}
+
+.article-content-card :deep(.md-editor-preview img) {
+  max-width: 100%;
+  height: auto;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-paper);
+  margin: 14px 0;
+  display: block;
 }
 
 .toc-aside {
