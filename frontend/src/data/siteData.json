@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-22T00:30:33.963Z",
+  "generated_at": "2026-12-22T00:35:23.371Z",
   "siteInfo": {
     "site_title": "我的个人博客",
     "site_subtitle": "记录技术思考与生活点滴",
@@ -298,6 +298,21 @@
       "status": "approved",
       "is_admin": true,
       "created_at": "2026-12-09T01:29:07Z"
+    },
+    {
+      "id": 1000,
+      "article_id": 4,
+      "article_title": "一分钱服务器都不买，我是怎么做到「网页一点保存，全网自动更新」的？",
+      "article_slug": "how-zero-server-github-auto-deploy-works",
+      "parent_id": null,
+      "author_name": "111",
+      "author_email": "",
+      "author_url": null,
+      "content": "1",
+      "ip_address": null,
+      "status": "approved",
+      "is_admin": false,
+      "created_at": "2026-12-22T00:35:11.380Z"
     }
   ],
   "media": [
@@ -368,5 +383,5 @@
       "created_at": "2026-12-22T00:15:00Z"
     }
   ],
-  "nextId": 1000
+  "nextId": 1001
 }
